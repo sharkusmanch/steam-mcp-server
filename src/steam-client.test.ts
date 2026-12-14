@@ -41,16 +41,71 @@ describe("SteamClient", () => {
       expect(result.size).toBe(2);
     });
 
-    it("should return empty map for empty array", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          response: { apps: [] },
-        }),
-      });
-
+    it("should return empty map and make no request for empty array", async () => {
       const result = await client.getAppNames([]);
       expect(result.size).toBe(0);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("should split large id lists into chunks of 100 and merge the names", async () => {
+      const ids = Array.from({ length: 250 }, (_, i) => i + 1);
+      mockFetch.mockImplementation(async (input: string) => {
+        const url = new URL(input);
+        const requested = [...url.searchParams.entries()]
+          .filter(([key]) => /^appids\[\d+\]$/.test(key))
+          .map(([, value]) => Number(value));
+        return {
+          ok: true,
+          json: async () => ({
+            response: {
+              apps: requested.map((appid) => ({ appid, name: `App ${appid}` })),
+            },
+          }),
+        };
+      });
+
+      const result = await client.getAppNames(ids);
+
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+      const requests = mockFetch.mock.calls.map(([input]) => {
+        const url = new URL(input as string);
+        return [...url.searchParams.keys()].filter((key) => key.startsWith("appids["));
+      });
+      expect(requests.map((keys) => keys.length)).toEqual([100, 100, 50]);
+      for (const keys of requests) {
+        keys.forEach((key, i) => expect(key).toBe(`appids[${i}]`));
+      }
+      expect(result.size).toBe(250);
+      expect(result.get(1)).toBe("App 1");
+      expect(result.get(250)).toBe("App 250");
+    });
+
+    it("should request each unique id once when duplicates are given", async () => {
+      mockFetch.mockImplementation(async (input: string) => {
+        const url = new URL(input);
+        const requested = [...url.searchParams.entries()]
+          .filter(([key]) => key.startsWith("appids["))
+          .map(([, value]) => Number(value));
+        return {
+          ok: true,
+          json: async () => ({
+            response: {
+              apps: requested.map((appid) => ({ appid, name: `App ${appid}` })),
+            },
+          }),
+        };
+      });
+
+      const ids = [440, 730, 440, 730, 570];
+      const result = await client.getAppNames(ids);
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      const url = new URL(mockFetch.mock.calls[0][0] as string);
+      expect(url.searchParams.getAll("appids[0]")).toEqual(["440"]);
+      expect(url.searchParams.get("appids[1]")).toBe("730");
+      expect(url.searchParams.get("appids[2]")).toBe("570");
+      expect(url.searchParams.has("appids[3]")).toBe(false);
+      expect(result.size).toBe(3);
     });
   });
 

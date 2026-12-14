@@ -1,4 +1,5 @@
 const STEAM_API_BASE = "https://api.steampowered.com";
+const APP_NAMES_CHUNK_SIZE = 100;
 
 // Reliability tuning. STEAM_HTTP_TIMEOUT_MS can override the default per-request timeout.
 const DEFAULT_TIMEOUT_MS = Number(process.env.STEAM_HTTP_TIMEOUT_MS) || 10000;
@@ -882,19 +883,25 @@ export class SteamClient {
   // === App Info Methods ===
 
   async getAppNames(appIds: number[]): Promise<Map<number, string>> {
-    // Use ICommunityService/GetApps to batch fetch app info
-    const params: Record<string, string | number | boolean> = {};
-    appIds.forEach((appId, i) => {
-      params[`appids[${i}]`] = appId;
-    });
-
-    const data = await this.request<{
-      response: { apps: Array<{ appid: number; name: string }> };
-    }>("ICommunityService", "GetApps", 1, params);
-
+    const uniqueIds = [...new Set(appIds)];
     const nameMap = new Map<number, string>();
-    for (const app of data.response?.apps ?? []) {
-      nameMap.set(app.appid, app.name);
+
+    // Keep each request small enough to avoid HTTP 414 (URI too large).
+    for (let start = 0; start < uniqueIds.length; start += APP_NAMES_CHUNK_SIZE) {
+      const chunk = uniqueIds.slice(start, start + APP_NAMES_CHUNK_SIZE);
+      const params: Record<string, string | number | boolean> = {};
+      chunk.forEach((appId, i) => {
+        params[`appids[${i}]`] = appId;
+      });
+
+      // Use ICommunityService/GetApps to batch fetch app info
+      const data = await this.request<{
+        response: { apps: Array<{ appid: number; name: string }> };
+      }>("ICommunityService", "GetApps", 1, params);
+
+      for (const app of data.response?.apps ?? []) {
+        nameMap.set(app.appid, app.name);
+      }
     }
     return nameMap;
   }
