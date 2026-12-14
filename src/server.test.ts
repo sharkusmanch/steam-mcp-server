@@ -351,6 +351,22 @@ describe("get_owned_games", () => {
       });
     });
 
+    it("returns null get_trade_offer timestamps when Steam omits or zeroes them", async () => {
+      const offer = {
+        tradeofferid: "99",
+        accountid_other: 1234,
+        message: "",
+        trade_offer_state: 2,
+        is_our_offer: false,
+        time_created: 0,
+        time_updated: 0,
+      };
+      const t = await connectTestClient({ getTradeOffer: async () => ({ offer, descriptions: [] }) });
+      close = t.close;
+      const res = await t.callTool("get_trade_offer", { trade_offer_id: "99" });
+      expect(res.json).toMatchObject({ created: null, updated: null, expires: null });
+    });
+
     it("reports a missing trade offer", async () => {
       const t = await connectTestClient({ getTradeOffer: async () => null });
       close = t.close;

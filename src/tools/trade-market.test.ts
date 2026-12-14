@@ -40,6 +40,16 @@ describe("trade and market tools", () => {
       });
     });
 
+    it("adds a note when Steam returns no data", async () => {
+      const t = await connect({ getTradeHoldDurations: vi.fn(async () => ({})) });
+      const r = await t.callTool("get_trade_hold_durations", { steam_id: "76561198000000001" });
+      expect(r.json).toMatchObject({
+        my_escrow_days: null,
+        their_escrow_seconds: null,
+        note: "Steam returned no trade-hold data. The API key's account may not be able to trade, or the target cannot receive trades.",
+      });
+    });
+
     it("requires steam_id (no env default)", async () => {
       const t = await connect({ getTradeHoldDurations: vi.fn() });
       expect((await t.callTool("get_trade_hold_durations", {})).isError).toBe(true);
@@ -75,7 +85,7 @@ describe("trade and market tools", () => {
           status: 3,
           items_given: 2,
           items_received: 1,
-          items_given_names: ["Exact Hat", "99"],
+          items_given_names: ["Exact Hat", null],
           items_received_names: ["Fallback Key"],
         },
       });
@@ -123,12 +133,16 @@ describe("trade and market tools", () => {
           "1": {
             classid: "1",
             name: "X",
-            descriptions: { "0": { type: "html", value: "<b>Bold</b> text" }, "1": { value: "<br>" } },
+            descriptions: {
+              "0": { type: "html", value: "<b>Bold</b> text" },
+              "1": { value: "<br>" },
+              "2": { value: "Fish &amp; Chips &quot;x&quot; it&#39;s&nbsp;ok &lt;3" },
+            },
           },
         })),
       });
       const r = await t.callTool("get_asset_class_info", { app_id: 730, class_ids: ["1"] });
-      expect(r.json.items[0].descriptions).toEqual(["Bold text"]);
+      expect(r.json.items[0].descriptions).toEqual(["Bold text", `Fish & Chips "x" it's ok <3`]);
     });
 
     it("rejects empty and non-numeric class ids", async () => {
@@ -163,6 +177,12 @@ describe("trade and market tools", () => {
 
     it("reports a missing listing as plain text", async () => {
       const t = await connect({ getMarketPriceOverview: vi.fn(async () => ({ success: false })) });
+      const r = await t.callTool("get_market_price", { app_id: 730, market_hash_name: "nope" });
+      expect(r).toMatchObject({ isError: false, text: "No market listing found" });
+    });
+
+    it("treats success with no price fields as no listing", async () => {
+      const t = await connect({ getMarketPriceOverview: vi.fn(async () => ({ success: true })) });
       const r = await t.callTool("get_market_price", { app_id: 730, market_hash_name: "nope" });
       expect(r).toMatchObject({ isError: false, text: "No market listing found" });
     });

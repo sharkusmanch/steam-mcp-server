@@ -3,10 +3,10 @@ import { z } from "zod";
 import type { AssetClassInfo, SteamClient, TradeHoldEscrow } from "../steam-client.js";
 import {
   READ_ONLY_ANNOTATIONS,
-  STEAM_ID_REGEX,
   findDescription,
   iso,
   jsonResult,
+  requiredSteamIdSchema,
   languageSchema,
   shapeHistoryTrade,
   withErrorHandling,
@@ -15,10 +15,24 @@ import {
 const ICON_BASE_URL = "https://community.cloudflare.steamstatic.com/economy/image/";
 const SECONDS_PER_DAY = 86400;
 
-const stripHtml = (value: string): string => value.replace(/<[^>]*>/g, "").trim();
+const ENTITIES: Record<string, string> = {
+  "&amp;": "&",
+  "&quot;": '"',
+  "&#39;": "'",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&nbsp;": " ",
+};
 
-const toDays = (seconds: number | undefined): number | null =>
-  seconds === undefined ? null : Math.round((seconds / SECONDS_PER_DAY) * 10) / 10;
+// Strip tags first, then decode entities (so "&lt;b&gt;" stays literal text).
+const stripHtml = (value: string): string =>
+  value
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(?:amp|quot|#39|lt|gt|nbsp);/g, (m) => ENTITIES[m])
+    .trim();
+
+const toDays = (seconds: number | null): number | null =>
+  seconds === null ? null : Math.round((seconds / SECONDS_PER_DAY) * 10) / 10;
 
 const flag = (v: string | number | undefined): boolean | null => (v === undefined ? null : Number(v) === 1);
 
@@ -54,10 +68,7 @@ export function registerTradeMarketTools(server: McpServer, steam: SteamClient):
       description:
         "Get the trade hold (escrow) durations that would apply to a trade with another user. 'My' is the account that owns the Steam API key. Requires API key with trade permissions.",
       inputSchema: {
-        steam_id: z
-          .string()
-          .regex(STEAM_ID_REGEX, "Must be a 17-digit Steam ID")
-          .describe("64-bit Steam ID of the trade partner"),
+        steam_id: requiredSteamIdSchema.describe("64-bit Steam ID of the trade partner"),
         trade_offer_access_token: z
           .string()
           .optional()
@@ -68,13 +79,22 @@ export function registerTradeMarketTools(server: McpServer, steam: SteamClient):
     withErrorHandling(async ({ steam_id, trade_offer_access_token }) => {
       const d = await steam.getTradeHoldDurations(steam_id, trade_offer_access_token);
       const secs = (e: TradeHoldEscrow | undefined) => e?.escrow_end_duration_seconds ?? null;
+      const my = secs(d.my_escrow);
+      const their = secs(d.their_escrow);
+      const both = secs(d.both_escrow);
+      const empty = !d.my_escrow && !d.their_escrow && !d.both_escrow;
       return jsonResult({
-        my_escrow_days: toDays(secs(d.my_escrow) ?? undefined),
-        my_escrow_seconds: secs(d.my_escrow),
-        their_escrow_days: toDays(secs(d.their_escrow) ?? undefined),
-        their_escrow_seconds: secs(d.their_escrow),
-        both_escrow_days: toDays(secs(d.both_escrow) ?? undefined),
-        both_escrow_seconds: secs(d.both_escrow),
+        my_escrow_days: toDays(my),
+        my_escrow_seconds: my,
+        their_escrow_days: toDays(their),
+        their_escrow_seconds: their,
+        both_escrow_days: toDays(both),
+        both_escrow_seconds: both,
+        ...(empty
+          ? {
+              note: "Steam returned no trade-hold data. The API key's account may not be able to trade, or the target cannot receive trades.",
+            }
+          : {}),
       });
     })
   );
@@ -84,7 +104,7 @@ export function registerTradeMarketTools(server: McpServer, steam: SteamClient):
     {
       title: "Get Trade Status",
       description:
-        "Get the status of a completed trade by trade ID, with the names of the items exchanged. Requires API key with trade permissions.",
+        "Get the status of a completed trade by trade ID, with the names of the items exchanged (null where no description matches). Requires API key with trade permissions.",
       inputSchema: {
         trade_id: z.string().regex(/^\d+$/, "Must be a numeric trade ID").describe("The trade ID to look up"),
       },
@@ -96,7 +116,7 @@ export function registerTradeMarketTools(server: McpServer, steam: SteamClient):
       if (!trade) return jsonResult({ found: false });
       const names = (assets: typeof trade.assets_given) =>
         (assets ?? []).map(
-          (a) => findDescription(a, descriptions)?.name ?? a.classid
+          (a) => findDescription(a, descriptions)?.name ?? null
         );
       return jsonResult({
         found: true,
@@ -155,7 +175,9 @@ export function registerTradeMarketTools(server: McpServer, steam: SteamClient):
     },
     withErrorHandling(async ({ app_id, market_hash_name, currency }) => {
       const data = await steam.getMarketPriceOverview(app_id, market_hash_name, currency);
-      if (!data.success) {
+      const hasData =
+        data.lowest_price !== undefined || data.median_price !== undefined || data.volume !== undefined;
+      if (!data.success || !hasData) {
         return { content: [{ type: "text", text: "No market listing found" }] };
       }
       const volume = data.volume === undefined ? NaN : Number(String(data.volume).replace(/,/g, ""));

@@ -133,11 +133,14 @@ export function sanitizeErrorMessage(error: unknown): string {
   return "Unknown error";
 }
 
-export const steamIdSchema = z
-  .string()
-  .regex(STEAM_ID_REGEX, "Must be a 17-digit Steam ID")
+const baseSteamIdSchema = z.string().regex(STEAM_ID_REGEX, "Must be a 17-digit Steam ID");
+
+export const steamIdSchema = baseSteamIdSchema
   .optional()
   .describe("64-bit Steam ID (optional if STEAM_ID env var is set)");
+
+// Same validation, but required (no STEAM_ID env default).
+export const requiredSteamIdSchema = baseSteamIdSchema.describe("64-bit Steam ID");
 
 export const languageSchema = z
   .string()

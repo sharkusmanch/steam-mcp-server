@@ -25,6 +25,7 @@ import {
   TRADE_OFFER_STATES,
   STEAM_ID_BASE,
   describeTradeItems,
+  iso,
   shapeHistoryTrade,
 } from "./helpers.js";
 
@@ -1294,9 +1295,9 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         items_to_give: describeItems(offer.items_to_give),
         items_to_receive: describeItems(offer.items_to_receive),
         is_our_offer: offer.is_our_offer,
-        created: new Date(offer.time_created * 1000).toISOString(),
-        updated: new Date(offer.time_updated * 1000).toISOString(),
-        expires: new Date(offer.expiration_time * 1000).toISOString(),
+        created: iso(offer.time_created),
+        updated: iso(offer.time_updated),
+        expires: iso(offer.expiration_time),
       });
     })
   );

@@ -1455,6 +1455,20 @@ describe("SteamClient", () => {
       expect(r.lowest_price).toBe("$28.08");
     });
 
+    it("getMarketPriceOverview retries once on 429 then throws RateLimitError", async () => {
+      vi.useFakeTimers();
+      try {
+        mockFetch.mockResolvedValue({ ok: false, status: 429, statusText: "Too Many" });
+        const p = client.getMarketPriceOverview(730, "x", 1);
+        p.catch(() => {});
+        await vi.runAllTimersAsync();
+        await expect(p).rejects.toBeInstanceOf(RateLimitError);
+        expect(mockFetch).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("getCS2ServerStatus returns the result object", async () => {
       mockFetch.mockResolvedValueOnce(ok(fixture("cs2-game-servers-status")));
       const r = await client.getCS2ServerStatus();
