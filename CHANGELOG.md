@@ -1,3 +1,53 @@
+## v0.6.0 (2026-12-14)
+
+### Features
+
+- reliability overhaul, app-wide pagination, and storefront search
+- require Node.js 22+ and add Node 26 to CI
+- compact get_game_details summary with region and language
+- add store items, charts, top sellers and featured store tools
+- add Steam Workshop search and item tools
+- add trade status, hold duration, asset class, market price and CS2 status tools
+
+### Bug Fixes
+
+- load @types/node explicitly for TypeScript 7
+- report the package version in MCP serverInfo
+- enforce parallelMap concurrency and report incomplete achievement scans
+- clarify achievement scan notes and descriptions
+- page get_owned_games by default and add app_ids ownership filter
+- request localized achievement names and descriptions
+- batch ICommunityService/GetApps lookups to avoid HTTP 414
+- batch player lookups, map HTTP 400, follow trade cursors
+- report truncated trade-offer paging and tighten tests
+- consistent tool validation, inventory count alias, trade item names
+- harden store tool outputs
+- handle empty market and trade-hold responses
+- count network failures in scans and tolerate name lookup failures
+- tolerate apps without stats and stabilise tool outputs
+
+### Other Changes
+
+- Merge pull request #12 from sharkusmanch/renovate/modelcontextprotocol-sdk-1.x-lockfile
+- Merge pull request #11 from sharkusmanch/renovate/zod-4.x-lockfile
+- Merge pull request #13 from sharkusmanch/renovate/vitest-monorepo
+- Merge pull request #10 from sharkusmanch/renovate/node-24.x-lockfile
+- Merge pull request #20 from sharkusmanch/claude/reliability-pagination-overhaul
+- Merge pull request #24 from sharkusmanch/claude/scoped-npm-package
+- Merge pull request #21 from sharkusmanch/renovate/actions-checkout-7.x
+- Merge pull request #23 from sharkusmanch/renovate/actions-setup-node-7.x
+- Merge pull request #18 from sharkusmanch/renovate/softprops-action-gh-release-3.x
+- Merge pull request #14 from sharkusmanch/renovate/node-24.x-lockfile
+- Merge pull request #16 from sharkusmanch/renovate/modelcontextprotocol-sdk-1.x-lockfile
+- Merge pull request #19 from sharkusmanch/renovate/zod-4.x-lockfile
+- Merge pull request #25 from sharkusmanch/renovate/major-vitest-monorepo
+- Merge pull request #22 from sharkusmanch/renovate/typescript-7.x
+- build: keep test files out of dist and the npm package
+- Merge pull request #27 from sharkusmanch/claude/node-26-support
+- build: require MCP SDK 1.32
+- Merge pull request #28 from sharkusmanch/claude/audit-fixes
+
+
 ## v0.5.0 (2026-06-08)
 
 ### Breaking Changes
