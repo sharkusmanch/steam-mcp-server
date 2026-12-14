@@ -433,8 +433,73 @@ export interface TradeHistoryResponse {
   total_trades?: number;
 }
 
+export interface StoreItemPurchaseOption {
+  formatted_final_price?: string;
+  formatted_original_price?: string;
+  discount_pct?: number;
+}
+
+export interface StoreItem {
+  id: number;
+  appid: number;
+  success: number;
+  visible?: boolean;
+  name?: string;
+  is_free?: boolean;
+  store_url_path?: string;
+  basic_info?: {
+    short_description?: string;
+    developers?: Array<{ name: string }>;
+    publishers?: Array<{ name: string }>;
+  };
+  release?: { steam_release_date?: number; is_coming_soon?: boolean };
+  reviews?: {
+    summary_filtered?: { review_count?: number; percent_positive?: number; review_score_label?: string };
+  };
+  tags?: Array<{ tagid: number; weight?: number }>;
+  platforms?: {
+    windows?: boolean;
+    mac?: boolean;
+    steamos_linux?: boolean;
+    steam_deck_compat_category?: number;
+  };
+  best_purchase_option?: StoreItemPurchaseOption;
+}
+
+export interface ChartRank {
+  rank: number;
+  appid: number;
+  peak_in_game?: number;
+  concurrent_in_game?: number;
+  last_week_rank?: number;
+}
+
+export interface TopSellerRank {
+  rank: number;
+  appid: number;
+  last_week_rank?: number;
+  consecutive_weeks?: number;
+  item?: { name?: string };
+}
+
+export interface FeaturedItem {
+  id: number;
+  name: string;
+  discounted?: boolean;
+  discount_percent?: number;
+  original_price?: number | null;
+  final_price?: number | null;
+  currency?: string;
+  windows_available?: boolean;
+  mac_available?: boolean;
+  linux_available?: boolean;
+}
+
+export type FeaturedCategories = Record<string, { items?: FeaturedItem[] } | unknown>;
+
 export class SteamClient {
   private apiKey: string;
+  private tagNames = new Map<string, Promise<Map<number, string>>>();
 
   constructor(config: SteamClientConfig) {
     this.apiKey = config.apiKey;
@@ -932,6 +997,93 @@ export class SteamClient {
       }
     }
     return nameMap;
+  }
+
+  // === Store and Charts Methods ===
+
+  async getStoreItems(appIds: number[], countryCode: string, language: string): Promise<StoreItem[]> {
+    const input = {
+      ids: appIds.map((appid) => ({ appid })),
+      context: { country_code: countryCode.toUpperCase(), language },
+      data_request: {
+        include_basic_info: true,
+        include_release: true,
+        include_reviews: true,
+        include_tag_count: 10,
+        include_platforms: true,
+      },
+    };
+    const data = await this.request<{ response?: { store_items?: StoreItem[] } }>(
+      "IStoreBrowseService",
+      "GetItems",
+      1,
+      { input_json: JSON.stringify(input) }
+    );
+    return data.response?.store_items ?? [];
+  }
+
+  // Tag id -> name map, fetched once per language for the client's lifetime.
+  // A failed fetch is not cached so the next call can retry.
+  getTagNames(language: string): Promise<Map<number, string>> {
+    let cached = this.tagNames.get(language);
+    if (!cached) {
+      cached = this.request<{ response?: { tags?: Array<{ tagid: number; name: string }> } }>(
+        "IStoreService",
+        "GetTagList",
+        1,
+        { language }
+      ).then((data) => new Map((data.response?.tags ?? []).map((t) => [t.tagid, t.name] as const)));
+      this.tagNames.set(language, cached);
+      cached.catch(() => {
+        if (this.tagNames.get(language) === cached) this.tagNames.delete(language);
+      });
+    }
+    return cached;
+  }
+
+  async getMostPlayedGames(): Promise<{ rollup_date: number; ranks: ChartRank[] }> {
+    const data = await this.request<{ response?: { rollup_date?: number; ranks?: ChartRank[] } }>(
+      "ISteamChartsService",
+      "GetMostPlayedGames",
+      1
+    );
+    return { rollup_date: data.response?.rollup_date ?? 0, ranks: data.response?.ranks ?? [] };
+  }
+
+  async getGamesByConcurrentPlayers(): Promise<{ last_update: number; ranks: ChartRank[] }> {
+    const data = await this.request<{ response?: { last_update?: number; ranks?: ChartRank[] } }>(
+      "ISteamChartsService",
+      "GetGamesByConcurrentPlayers",
+      1
+    );
+    return { last_update: data.response?.last_update ?? 0, ranks: data.response?.ranks ?? [] };
+  }
+
+  async getWeeklyTopSellers(
+    countryCode: string,
+    language: string,
+    pageCount: number
+  ): Promise<{ start_date: number; ranks: TopSellerRank[] }> {
+    const input = {
+      context: { country_code: countryCode.toUpperCase(), language },
+      page_start: 0,
+      page_count: pageCount,
+      data_request: { include_basic_info: true },
+    };
+    const data = await this.request<{ response?: { start_date?: number; ranks?: TopSellerRank[] } }>(
+      "IStoreTopSellersService",
+      "GetWeeklyTopSellers",
+      1,
+      { input_json: JSON.stringify(input) }
+    );
+    return { start_date: data.response?.start_date ?? 0, ranks: data.response?.ranks ?? [] };
+  }
+
+  async getFeaturedCategories(countryCode: string, language: string): Promise<FeaturedCategories> {
+    const url = new URL("https://store.steampowered.com/api/featuredcategories");
+    url.searchParams.set("cc", countryCode.toLowerCase());
+    url.searchParams.set("l", language);
+    return this.fetchJson<FeaturedCategories>(url.toString(), { retries: 1 });
   }
 
   // === Wishlist Methods ===

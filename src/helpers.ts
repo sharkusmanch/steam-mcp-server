@@ -213,6 +213,9 @@ export function limitSchema(def: number, max = 200) {
     .describe(`Max items to return (default ${def}, max ${max})`);
 }
 
+// Annotations for read-only tools that call out to Steam.
+export const READ_ONLY_ANNOTATIONS = { readOnlyHint: true, openWorldHint: true } as const;
+
 // MCP text-content result shape returned by every tool handler.
 export type ToolResult = {
   content: Array<{ type: "text"; text: string }>;

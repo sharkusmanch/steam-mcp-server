@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { SteamClient } from "./steam-client.js";
+import { registerStoreTools } from "./tools/store.js";
 import {
   resolveSteamId,
   isValidVanityUrl,
@@ -1313,6 +1314,8 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       });
     })
   );
+
+  registerStoreTools(server, steam);
 
   return server;
 }

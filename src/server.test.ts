@@ -14,6 +14,10 @@ const TOOL_NAMES = [
   "get_trade_history", "get_trade_offer",
 ];
 
+const NEW_TOOL_NAMES = [
+  "get_store_items", "get_top_games", "get_weekly_top_sellers", "get_featured_store_items",
+];
+
 describe("createServer", () => {
   let close: (() => Promise<void>) | undefined;
   afterEach(async () => {
@@ -21,18 +25,22 @@ describe("createServer", () => {
     close = undefined;
   });
 
-  it("registers all 34 tools", async () => {
+  it("registers the 34 original tools plus the store and chart tools", async () => {
     const t = await connectTestClient({});
     close = t.close;
     const { tools } = await t.client.listTools();
-    expect(tools.map((x) => x.name).sort()).toEqual([...TOOL_NAMES].sort());
+    const names = tools.map((x) => x.name);
+    expect(TOOL_NAMES).toHaveLength(34);
+    for (const name of TOOL_NAMES) expect(names, name).toContain(name);
+    for (const name of NEW_TOOL_NAMES) expect(names, name).toContain(name);
+    expect(names).toHaveLength(38);
   });
 
   it("gives every tool a title and read-only, open-world annotations", async () => {
     const t = await connectTestClient({});
     close = t.close;
     const { tools } = await t.client.listTools();
-    expect(tools).toHaveLength(TOOL_NAMES.length);
+    expect(tools).toHaveLength(TOOL_NAMES.length + NEW_TOOL_NAMES.length);
     for (const tool of tools) {
       expect(tool.title, tool.name).toBeTruthy();
       expect(tool.annotations?.readOnlyHint, tool.name).toBe(true);

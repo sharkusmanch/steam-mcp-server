@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   SteamClient,
@@ -8,6 +9,9 @@ import {
   UpstreamError,
   BadRequestError,
 } from "./steam-client.js";
+
+const fixture = (name: string) =>
+  JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8"));
 
 // Mock fetch globally
 const mockFetch = vi.fn();
@@ -1252,6 +1256,95 @@ describe("SteamClient", () => {
       await vi.advanceTimersByTimeAsync(3000);
       expect(await settled).toBeInstanceOf(RateLimitError);
       expect(mockFetch).toHaveBeenCalledTimes(3);
+    });
+  });
+  describe("store and charts", () => {
+    const ok = (body: unknown) => ({ ok: true, json: async () => body });
+    const calledUrl = (i = 0) => new URL(String(mockFetch.mock.calls[i][0]));
+
+    it("getStoreItems sends input_json and returns store_items", async () => {
+      mockFetch.mockResolvedValueOnce(ok(fixture("store-browse-get-items")));
+      const items = await client.getStoreItems([1245620, 440, 1], "us", "english");
+      const url = calledUrl();
+      expect(url.pathname).toBe("/IStoreBrowseService/GetItems/v1/");
+      expect(JSON.parse(url.searchParams.get("input_json")!)).toEqual({
+        ids: [{ appid: 1245620 }, { appid: 440 }, { appid: 1 }],
+        context: { country_code: "US", language: "english" },
+        data_request: {
+          include_basic_info: true,
+          include_release: true,
+          include_reviews: true,
+          include_tag_count: 10,
+          include_platforms: true,
+        },
+      });
+      expect(items.map((i) => i.id)).toEqual([1245620, 440, 1]);
+    });
+
+    it("getStoreItems returns [] when Steam sends no store_items", async () => {
+      mockFetch.mockResolvedValueOnce(ok({ response: {} }));
+      expect(await client.getStoreItems([1], "US", "english")).toEqual([]);
+    });
+
+    it("getTagNames maps ids to names and fetches once per language", async () => {
+      mockFetch.mockResolvedValue(ok(fixture("store-get-tag-list")));
+      const a = await client.getTagNames("english");
+      const b = await client.getTagNames("english");
+      expect(a.get(122)).toBe("RPG");
+      expect(b).toBe(a);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(calledUrl().pathname).toBe("/IStoreService/GetTagList/v1/");
+      expect(calledUrl().searchParams.get("language")).toBe("english");
+      await client.getTagNames("german");
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("getTagNames does not cache a failed fetch", async () => {
+      mockFetch.mockResolvedValueOnce({ ok: false, status: 400 });
+      await expect(client.getTagNames("english")).rejects.toBeInstanceOf(BadRequestError);
+      mockFetch.mockResolvedValueOnce(ok(fixture("store-get-tag-list")));
+      expect((await client.getTagNames("english")).get(19)).toBe("Action");
+    });
+
+    it("getMostPlayedGames returns rollup_date and ranks", async () => {
+      mockFetch.mockResolvedValueOnce(ok(fixture("charts-most-played")));
+      const r = await client.getMostPlayedGames();
+      expect(calledUrl().pathname).toBe("/ISteamChartsService/GetMostPlayedGames/v1/");
+      expect(r.rollup_date).toBe(1797033600);
+      expect(r.ranks[0]).toMatchObject({ rank: 1, appid: 730 });
+    });
+
+    it("getGamesByConcurrentPlayers returns last_update and ranks", async () => {
+      mockFetch.mockResolvedValueOnce(ok(fixture("charts-concurrent")));
+      const r = await client.getGamesByConcurrentPlayers();
+      expect(calledUrl().pathname).toBe("/ISteamChartsService/GetGamesByConcurrentPlayers/v1/");
+      expect(r.last_update).toBe(1797207099);
+      expect(r.ranks[0].concurrent_in_game).toBe(569290);
+    });
+
+    it("getWeeklyTopSellers sends input_json with page_count", async () => {
+      mockFetch.mockResolvedValueOnce(ok(fixture("store-weekly-top-sellers")));
+      const r = await client.getWeeklyTopSellers("us", "english", 7);
+      const url = calledUrl();
+      expect(url.pathname).toBe("/IStoreTopSellersService/GetWeeklyTopSellers/v1/");
+      expect(JSON.parse(url.searchParams.get("input_json")!)).toEqual({
+        context: { country_code: "US", language: "english" },
+        page_start: 0,
+        page_count: 7,
+        data_request: { include_basic_info: true },
+      });
+      expect(r.start_date).toBe(1796083200);
+      expect(r.ranks[0].appid).toBe(2272360);
+    });
+
+    it("getFeaturedCategories uses the store endpoint with a lower-case cc", async () => {
+      mockFetch.mockResolvedValueOnce(ok(fixture("store-featured-categories")));
+      const r = await client.getFeaturedCategories("US", "english");
+      const url = calledUrl();
+      expect(url.origin + url.pathname).toBe("https://store.steampowered.com/api/featuredcategories");
+      expect(url.searchParams.get("cc")).toBe("us");
+      expect(url.searchParams.get("l")).toBe("english");
+      expect(Object.keys(r)).toContain("specials");
     });
   });
 });
