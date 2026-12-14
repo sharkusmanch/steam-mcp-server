@@ -388,4 +388,22 @@ describe("parallelMap", () => {
     await vi.runAllTimersAsync();
     await assertion;
   });
+
+  it("rejects with the first error when several workers fail and stops starting items", async () => {
+    vi.useFakeTimers();
+    const first = new Error("first");
+    const second = new Error("second");
+    const fn = vi.fn(async (n: number) => {
+      await delay(n * 10);
+      if (n === 1) throw first;
+      if (n === 2) throw second;
+      return n;
+    });
+    const items = [1, 2, 3, 4, 5, 6, 7, 8];
+    const promise = parallelMap(items, fn, 3);
+    const assertion = expect(promise).rejects.toBe(first);
+    await vi.runAllTimersAsync();
+    await assertion;
+    expect(fn.mock.calls.length).toBeLessThan(items.length);
+  });
 });

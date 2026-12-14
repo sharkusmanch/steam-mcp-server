@@ -16,6 +16,7 @@ import {
   parallelMap,
   isScanFailure,
   INCOMPLETE_SCAN_NOTE,
+  INCOMPLETE_SUMMARY_NOTE,
   TRADE_OFFER_STATES,
   STEAM_ID_BASE,
 } from "./helpers.js";
@@ -317,7 +318,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     "get_perfect_games",
     {
       title: "Get Perfect Games",
-      description: "Get games where the player has unlocked ALL achievements (100% completion). Scans the library (bounded by max_games); use offset/limit to page the results.",
+      description: "Get games where the player has unlocked ALL achievements (100% completion). Scans the library (bounded by max_games), most-played games first; scan_truncated reports when games were left out and failed_checks reports games that could not be checked. Use offset/limit to page the results.",
       inputSchema: {
         steam_id: steamIdSchema,
         max_games: z
@@ -365,7 +366,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
               }
             }
           } catch (error) {
-            // Otherwise the game has no achievements or the profile is private: skip it
+            // Transient failures are counted; any other error means no achievements or a private profile.
             if (isScanFailure(error)) failedChecks++;
           }
           return null;
@@ -442,7 +443,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
               };
             }
           } catch (error) {
-            // Otherwise the game has no achievements: skip it
+            // Transient failures are counted; any other error means no achievements or a private profile.
             if (isScanFailure(error)) failedChecks++;
           }
           return null;
@@ -457,7 +458,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         offset,
         has_more,
         failed_checks: failedChecks,
-        ...(failedChecks > 0 ? { note: INCOMPLETE_SCAN_NOTE } : {}),
+        ...(failedChecks > 0 ? { note: INCOMPLETE_SUMMARY_NOTE } : {}),
         summaries: page,
       });
     })

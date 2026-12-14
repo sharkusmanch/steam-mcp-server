@@ -190,6 +190,8 @@ describe("get_achievement_summary", () => {
     const json = (await t.callTool("get_achievement_summary", { app_ids: [1, 2, 3] })).json as any;
     expect(json.failed_checks).toBe(1);
     expect(json.game_count).toBe(1);
-    expect(json.note).toContain("Some games could not be checked");
+    expect(json.note).toBe(
+      "Some games could not be checked (rate limiting or Steam errors); results may be incomplete. Try again later or pass fewer app_ids."
+    );
   });
 });

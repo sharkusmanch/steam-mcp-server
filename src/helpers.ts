@@ -262,6 +262,9 @@ export function isScanFailure(error: unknown): boolean {
   return false;
 }
 
+export const INCOMPLETE_SUMMARY_NOTE =
+  "Some games could not be checked (rate limiting or Steam errors); results may be incomplete. Try again later or pass fewer app_ids.";
+
 export const INCOMPLETE_SCAN_NOTE =
   "Some games could not be checked (rate limiting or Steam errors); results may be incomplete. Try again later or lower max_games.";
 
