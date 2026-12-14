@@ -17,6 +17,8 @@ const TOOL_NAMES = [
 const NEW_TOOL_NAMES = [
   "get_store_items", "get_top_games", "get_weekly_top_sellers", "get_featured_store_items",
   "search_workshop", "get_workshop_items", "get_user_workshop_files",
+  "get_trade_hold_durations", "get_trade_status", "get_asset_class_info", "get_market_price",
+  "get_cs2_server_status",
 ];
 
 describe("createServer", () => {
@@ -26,7 +28,7 @@ describe("createServer", () => {
     close = undefined;
   });
 
-  it("registers the 34 original tools plus the store, chart and workshop tools", async () => {
+  it("registers the 34 original tools plus the store, chart, workshop, trade and market tools", async () => {
     const t = await connectTestClient({});
     close = t.close;
     const { tools } = await t.client.listTools();
@@ -34,7 +36,7 @@ describe("createServer", () => {
     expect(TOOL_NAMES).toHaveLength(34);
     for (const name of TOOL_NAMES) expect(names, name).toContain(name);
     for (const name of NEW_TOOL_NAMES) expect(names, name).toContain(name);
-    expect(names).toHaveLength(41);
+    expect(names).toHaveLength(46);
   });
 
   it("gives every tool a title and read-only, open-world annotations", async () => {

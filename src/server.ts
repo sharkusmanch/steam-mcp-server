@@ -3,6 +3,7 @@ import { z } from "zod";
 import { SteamClient } from "./steam-client.js";
 import { registerStoreTools } from "./tools/store.js";
 import { registerWorkshopTools } from "./tools/workshop.js";
+import { registerTradeMarketTools } from "./tools/trade-market.js";
 import {
   resolveSteamId,
   isValidVanityUrl,
@@ -23,6 +24,8 @@ import {
   INCOMPLETE_SUMMARY_NOTE,
   TRADE_OFFER_STATES,
   STEAM_ID_BASE,
+  describeTradeItems,
+  shapeHistoryTrade,
 } from "./helpers.js";
 
 export interface ServerOptions {
@@ -1245,13 +1248,8 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       }
 
       const trades = pageTrades.map((trade) => ({
-        trade_id: trade.tradeid,
+        ...shapeHistoryTrade(trade),
         partner_name: partnerNames.get(trade.steamid_other),
-        partner_steam_id: trade.steamid_other,
-        time: new Date(trade.time_init * 1000).toISOString(),
-        status: trade.status,
-        items_given: trade.assets_given?.length ?? 0,
-        items_received: trade.assets_received?.length ?? 0,
       }));
 
       return jsonResult({
@@ -1286,20 +1284,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       }
 
       const { offer, descriptions } = result;
-      const describeItems = (items: unknown[] | undefined) =>
-        (items ?? []).map((item) => {
-          const it = item as { classid?: string; instanceid?: string };
-          if (it.classid === undefined) return item;
-          const match =
-            descriptions.find((d) => String(d.classid) === String(it.classid) && String(d.instanceid) === String(it.instanceid)) ??
-            descriptions.find((d) => String(d.classid) === String(it.classid));
-          if (!match) return item;
-          return {
-            ...(item as object),
-            ...(match.name !== undefined ? { name: match.name } : {}),
-            ...(match.market_hash_name !== undefined ? { market_hash_name: match.market_hash_name } : {}),
-          };
-        });
+      const describeItems = (items: unknown[] | undefined) => describeTradeItems(items, descriptions);
       return jsonResult({
         offer_id: offer.tradeofferid,
         partner_account_id: offer.accountid_other,
@@ -1318,6 +1303,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
 
   registerStoreTools(server, steam);
   registerWorkshopTools(server, steam, options.defaultSteamId);
+  registerTradeMarketTools(server, steam);
 
   return server;
 }

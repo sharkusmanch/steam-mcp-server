@@ -1405,5 +1405,61 @@ describe("SteamClient", () => {
       expect(r.total).toBe(1);
       expect(r.items[0].publishedfileid).toBe("692085031");
     });
+
+    it("getTradeHoldDurations sends steamid_target and optional token", async () => {
+      mockFetch.mockResolvedValueOnce(ok({ response: { both_escrow: { escrow_end_duration_seconds: 5 } } }));
+      const r = await client.getTradeHoldDurations("76561198000000001", "tok");
+      const url = calledUrl();
+      expect(url.pathname).toBe("/IEconService/GetTradeHoldDurations/v1/");
+      expect(url.searchParams.get("steamid_target")).toBe("76561198000000001");
+      expect(url.searchParams.get("trade_offer_access_token")).toBe("tok");
+      expect(r.both_escrow?.escrow_end_duration_seconds).toBe(5);
+      mockFetch.mockResolvedValueOnce(ok({}));
+      expect(await client.getTradeHoldDurations("76561198000000001")).toEqual({});
+      expect(calledUrl(1).searchParams.has("trade_offer_access_token")).toBe(false);
+    });
+
+    it("getTradeStatus sends tradeid and defaults empty arrays", async () => {
+      mockFetch.mockResolvedValueOnce(ok({ response: {} }));
+      const r = await client.getTradeStatus("42");
+      const url = calledUrl();
+      expect(url.pathname).toBe("/IEconService/GetTradeStatus/v1/");
+      expect(url.searchParams.get("tradeid")).toBe("42");
+      expect(url.searchParams.get("get_descriptions")).toBe("true");
+      expect(r).toEqual({ trades: [], descriptions: [] });
+    });
+
+    it("getAssetClassInfo sends indexed classids and strips success", async () => {
+      mockFetch.mockResolvedValueOnce(ok(fixture("economy-asset-class-info")));
+      const r = await client.getAssetClassInfo(440, ["2675", "999999999"], "french");
+      const url = calledUrl();
+      expect(url.pathname).toBe("/ISteamEconomy/GetAssetClassInfo/v1/");
+      expect(url.searchParams.get("appid")).toBe("440");
+      expect(url.searchParams.get("class_count")).toBe("2");
+      expect(url.searchParams.get("classid0")).toBe("2675");
+      expect(url.searchParams.get("classid1")).toBe("999999999");
+      expect(url.searchParams.get("language")).toBe("french");
+      expect(r).not.toHaveProperty("success");
+      expect(r).toHaveProperty("2675");
+    });
+
+    it("getMarketPriceOverview encodes the market hash name", async () => {
+      mockFetch.mockResolvedValueOnce(ok(fixture("market-price-overview")));
+      const r = await client.getMarketPriceOverview(730, "AK-47 | Redline (Field-Tested)", 3);
+      const raw = String(mockFetch.mock.calls[0][0]);
+      expect(raw).toContain("market_hash_name=AK-47%20%7C%20Redline%20(Field-Tested)");
+      const url = calledUrl();
+      expect(url.origin + url.pathname).toBe("https://steamcommunity.com/market/priceoverview/");
+      expect(url.searchParams.get("appid")).toBe("730");
+      expect(url.searchParams.get("currency")).toBe("3");
+      expect(r.lowest_price).toBe("$28.08");
+    });
+
+    it("getCS2ServerStatus returns the result object", async () => {
+      mockFetch.mockResolvedValueOnce(ok(fixture("cs2-game-servers-status")));
+      const r = await client.getCS2ServerStatus();
+      expect(calledUrl().pathname).toBe("/ICSGOServers_730/GetGameServersStatus/v1/");
+      expect(r.app?.timestamp).toBe(1797207475);
+    });
   });
 });

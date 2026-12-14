@@ -516,6 +516,49 @@ export interface WorkshopItem {
   vote_data?: { score?: number };
 }
 
+export interface TradeHoldEscrow {
+  escrow_end_duration_seconds?: number;
+}
+
+export interface TradeHoldDurations {
+  my_escrow?: TradeHoldEscrow;
+  their_escrow?: TradeHoldEscrow;
+  both_escrow?: TradeHoldEscrow;
+}
+
+export interface AssetClassDescription {
+  type?: string;
+  value?: string;
+}
+
+export interface AssetClassInfo {
+  appid?: string;
+  classid?: string;
+  instanceid?: string;
+  icon_url?: string;
+  name?: string;
+  market_hash_name?: string;
+  type?: string;
+  tradable?: string | number;
+  marketable?: string | number;
+  descriptions?: string | Record<string, AssetClassDescription> | AssetClassDescription[];
+}
+
+export interface MarketPriceOverview {
+  success?: boolean;
+  lowest_price?: string;
+  median_price?: string;
+  volume?: string | number;
+}
+
+export interface CS2ServerStatus {
+  app?: { version?: number; timestamp?: number; time?: string };
+  services?: Record<string, string>;
+  datacenters?: Record<string, { capacity?: string; load?: string }>;
+  matchmaking?: Record<string, string | number>;
+  [key: string]: unknown;
+}
+
 export class SteamClient {
   private apiKey: string;
   private tagNames = new Map<string, Promise<Map<number, string>>>();
@@ -1290,5 +1333,78 @@ export class SteamClient {
     const offer = data.response?.offer;
     if (!offer) return null;
     return { offer, descriptions: data.response.descriptions ?? [] };
+  }
+
+  // === Trade, economy, market and CS2 status ===
+
+  async getTradeHoldDurations(
+    steamIdTarget: string,
+    tradeOfferAccessToken?: string
+  ): Promise<TradeHoldDurations> {
+    const params: Record<string, string | number | boolean> = { steamid_target: steamIdTarget };
+    if (tradeOfferAccessToken) params.trade_offer_access_token = tradeOfferAccessToken;
+    const data = await this.request<{ response?: TradeHoldDurations }>(
+      "IEconService",
+      "GetTradeHoldDurations",
+      1,
+      params
+    );
+    return data.response ?? {};
+  }
+
+  async getTradeStatus(tradeId: string): Promise<{
+    trades: TradeHistoryTrade[];
+    descriptions: TradeOfferDescription[];
+  }> {
+    const data = await this.request<{
+      response?: { trades?: TradeHistoryTrade[]; descriptions?: TradeOfferDescription[] };
+    }>("IEconService", "GetTradeStatus", 1, { tradeid: tradeId, get_descriptions: true });
+    return {
+      trades: data.response?.trades ?? [],
+      descriptions: data.response?.descriptions ?? [],
+    };
+  }
+
+  async getAssetClassInfo(
+    appId: number,
+    classIds: string[],
+    language?: string
+  ): Promise<Record<string, unknown>> {
+    const params: Record<string, string | number | boolean> = {
+      appid: appId,
+      class_count: classIds.length,
+    };
+    classIds.forEach((id, i) => {
+      params[`classid${i}`] = id;
+    });
+    if (language) params.language = language;
+    const data = await this.request<{ result?: Record<string, unknown> }>(
+      "ISteamEconomy",
+      "GetAssetClassInfo",
+      1,
+      params
+    );
+    const { success: _success, ...rest } = data.result ?? {};
+    return rest;
+  }
+
+  async getMarketPriceOverview(
+    appId: number,
+    marketHashName: string,
+    currency: number
+  ): Promise<MarketPriceOverview> {
+    const url =
+      "https://steamcommunity.com/market/priceoverview/" +
+      `?appid=${appId}&currency=${currency}&market_hash_name=${encodeURIComponent(marketHashName)}`;
+    return this.fetchJson<MarketPriceOverview>(url, { retries: 1 });
+  }
+
+  async getCS2ServerStatus(): Promise<CS2ServerStatus> {
+    const data = await this.request<{ result?: CS2ServerStatus }>(
+      "ICSGOServers_730",
+      "GetGameServersStatus",
+      1
+    );
+    return data.result ?? {};
   }
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { TradeHistoryTrade, TradeOfferDescription } from "./steam-client.js";
 import {
   TimeoutError,
   RateLimitError,
@@ -307,3 +308,45 @@ export const TRADE_OFFER_STATES: Record<number, string> = {
 // Missing or zero timestamps mean "unknown", not the 1970 epoch.
 export const iso = (sec: number | undefined): string | null =>
   sec ? new Date(sec * 1000).toISOString() : null;
+
+export function findDescription(
+  item: { classid?: string; instanceid?: string },
+  descriptions: TradeOfferDescription[]
+): TradeOfferDescription | undefined {
+  return (
+    descriptions.find(
+      (d) => String(d.classid) === String(item.classid) && String(d.instanceid) === String(item.instanceid)
+    ) ?? descriptions.find((d) => String(d.classid) === String(item.classid))
+  );
+}
+
+// Add name / market_hash_name to trade assets, matching descriptions by
+// classid+instanceid and falling back to classid alone.
+export function describeTradeItems(
+  items: unknown[] | undefined,
+  descriptions: TradeOfferDescription[]
+): unknown[] {
+  return (items ?? []).map((item) => {
+    const it = item as { classid?: string; instanceid?: string };
+    if (it.classid === undefined) return item;
+    const match = findDescription(it, descriptions);
+    if (!match) return item;
+    return {
+      ...(item as object),
+      ...(match.name !== undefined ? { name: match.name } : {}),
+      ...(match.market_hash_name !== undefined ? { market_hash_name: match.market_hash_name } : {}),
+    };
+  });
+}
+
+// Fields shared by get_trade_history and get_trade_status.
+export function shapeHistoryTrade(trade: TradeHistoryTrade) {
+  return {
+    trade_id: trade.tradeid,
+    partner_steam_id: trade.steamid_other,
+    time: iso(trade.time_init),
+    status: trade.status,
+    items_given: trade.assets_given?.length ?? 0,
+    items_received: trade.assets_received?.length ?? 0,
+  };
+}
