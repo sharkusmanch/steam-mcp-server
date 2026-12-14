@@ -14,6 +14,8 @@ import {
   withErrorHandling,
   jsonResult,
   parallelMap,
+  isScanFailure,
+  INCOMPLETE_SCAN_NOTE,
   TRADE_OFFER_STATES,
   STEAM_ID_BASE,
 } from "./helpers.js";
@@ -337,9 +339,12 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
 
       // Filter to games that have achievements AND have been played, then cap the
       // scan to bound the number of upstream calls.
-      const gamesWithAchievements = games
+      // Most-played games are scanned first so truncation drops the least relevant ones.
+      const eligible = games
         .filter((g) => g.has_community_visible_stats && g.playtime_forever > 0)
-        .slice(0, max_games);
+        .sort((a, b) => b.playtime_forever - a.playtime_forever);
+      const gamesWithAchievements = eligible.slice(0, max_games);
+      let failedChecks = 0;
 
       // Process in parallel with concurrency limit of 10
       const perfectGames = await parallelMap(
@@ -359,8 +364,9 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
                 };
               }
             }
-          } catch {
-            // Game may not have achievements or profile is private
+          } catch (error) {
+            // Otherwise the game has no achievements or the profile is private: skip it
+            if (isScanFailure(error)) failedChecks++;
           }
           return null;
         },
@@ -376,6 +382,11 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         returned,
         offset,
         has_more,
+        games_eligible: eligible.length,
+        games_scanned: gamesWithAchievements.length,
+        scan_truncated: eligible.length > max_games,
+        failed_checks: failedChecks,
+        ...(failedChecks > 0 ? { note: INCOMPLETE_SCAN_NOTE } : {}),
         games: page,
       });
     })
@@ -411,6 +422,8 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         gamesToCheck = recent;
       }
 
+      let failedChecks = 0;
+
       // Process in parallel with concurrency limit of 10
       const summaries = await parallelMap(
         gamesToCheck,
@@ -428,8 +441,9 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
                 percent: Math.round((unlocked / total) * 100),
               };
             }
-          } catch {
-            // Skip games without achievements
+          } catch (error) {
+            // Otherwise the game has no achievements: skip it
+            if (isScanFailure(error)) failedChecks++;
           }
           return null;
         },
@@ -442,6 +456,8 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         returned,
         offset,
         has_more,
+        failed_checks: failedChecks,
+        ...(failedChecks > 0 ? { note: INCOMPLETE_SCAN_NOTE } : {}),
         summaries: page,
       });
     })

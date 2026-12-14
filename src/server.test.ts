@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { connectTestClient } from "./test-helpers.js";
+import { RateLimitError, TimeoutError, UpstreamError } from "./steam-client.js";
 
 const TOOL_NAMES = [
   "get_player_summary", "get_friends_list", "get_steam_level", "resolve_vanity_url",
@@ -59,5 +60,136 @@ describe("createServer", () => {
     const res = await t.callTool("get_steam_level");
     expect(res.isError).toBe(true);
     expect(res.text).toContain("No Steam ID provided and STEAM_ID environment variable not set");
+  });
+});
+
+const ach = (flags: number[]) => ({
+  steamID: "x",
+  gameName: "G",
+  success: true,
+  achievements: flags.map((a, i) => ({ apiname: `a${i}`, achieved: a, unlocktime: 0 })),
+});
+const game = (appid: number, playtime: number, stats = true) => ({
+  appid,
+  name: `Game ${appid}`,
+  playtime_forever: playtime,
+  has_community_visible_stats: stats,
+});
+
+describe("get_perfect_games", () => {
+  let close: (() => Promise<void>) | undefined;
+  afterEach(async () => {
+    await close?.();
+    close = undefined;
+  });
+
+  it("detects perfect games and sorts by achievement count", async () => {
+    const byApp: Record<number, ReturnType<typeof ach>> = {
+      1: ach([1, 1]),
+      2: ach([1, 0]),
+      3: ach([1, 1, 1, 1, 1]),
+    };
+    const t = await connectTestClient({
+      getOwnedGames: vi.fn(async () => [game(1, 60), game(2, 60), game(3, 120), game(4, 0), game(5, 60, false)]),
+      getPlayerAchievements: vi.fn(async (_id: string, appid: number) => byApp[appid]),
+    });
+    close = t.close;
+    const res = await t.callTool("get_perfect_games");
+    expect(res.isError).toBe(false);
+    const json = res.json as any;
+    expect(json.perfect_game_count).toBe(2);
+    expect(json.games.map((g: any) => g.appid)).toEqual([3, 1]);
+    expect(json.games_eligible).toBe(3);
+    expect(json.games_scanned).toBe(3);
+    expect(json.scan_truncated).toBe(false);
+    expect(json.failed_checks).toBe(0);
+    expect(json.note).toBeUndefined();
+  });
+
+  it("scans the most-played games first and reports truncation", async () => {
+    const getPlayerAchievements = vi.fn(async () => ach([1]));
+    const t = await connectTestClient({
+      getOwnedGames: vi.fn(async () => [game(1, 10), game(2, 300), game(3, 100)]),
+      getPlayerAchievements,
+    });
+    close = t.close;
+    const res = await t.callTool("get_perfect_games", { max_games: 2 });
+    const json = res.json as any;
+    expect(json.games_eligible).toBe(3);
+    expect(json.games_scanned).toBe(2);
+    expect(json.scan_truncated).toBe(true);
+    const scanned = getPlayerAchievements.mock.calls.map((c) => (c as unknown[])[1]).sort();
+    expect(scanned).toEqual([2, 3]);
+  });
+
+  it("counts transient failures but not plain errors", async () => {
+    const t = await connectTestClient({
+      getOwnedGames: vi.fn(async () => [game(1, 60), game(2, 60), game(3, 60), game(4, 60), game(5, 60)]),
+      getPlayerAchievements: vi.fn(async (_id: string, appid: number) => {
+        if (appid === 1) throw new RateLimitError();
+        if (appid === 2) throw new Error("Requested app has no stats");
+        if (appid === 3) throw new TimeoutError();
+        if (appid === 4) throw new UpstreamError(404);
+        return ach([1]);
+      }),
+    });
+    close = t.close;
+    const json = (await t.callTool("get_perfect_games")).json as any;
+    expect(json.failed_checks).toBe(2);
+    expect(json.perfect_game_count).toBe(1);
+    expect(json.note).toBe(
+      "Some games could not be checked (rate limiting or Steam errors); results may be incomplete. Try again later or lower max_games."
+    );
+  });
+
+  it("counts UpstreamError without status or with 5xx as failed", async () => {
+    const t = await connectTestClient({
+      getOwnedGames: vi.fn(async () => [game(1, 60), game(2, 60)]),
+      getPlayerAchievements: vi.fn(async (_id: string, appid: number) => {
+        throw new UpstreamError(appid === 1 ? undefined : 503);
+      }),
+    });
+    close = t.close;
+    const json = (await t.callTool("get_perfect_games")).json as any;
+    expect(json.failed_checks).toBe(2);
+  });
+});
+
+describe("get_achievement_summary", () => {
+  let close: (() => Promise<void>) | undefined;
+  afterEach(async () => {
+    await close?.();
+    close = undefined;
+  });
+
+  it("returns summaries in input order even when fakes resolve out of order", async () => {
+    const t = await connectTestClient({
+      getPlayerAchievements: vi.fn(async (_id: string, appid: number) => {
+        await new Promise((r) => setTimeout(r, (4 - appid) * 10));
+        return ach([1, 0]);
+      }),
+    });
+    close = t.close;
+    const res = await t.callTool("get_achievement_summary", { app_ids: [1, 2, 3] });
+    const json = res.json as any;
+    expect(json.summaries.map((s: any) => s.appid)).toEqual([1, 2, 3]);
+    expect(json.summaries[0]).toMatchObject({ unlocked: 1, total: 2, percent: 50 });
+    expect(json.failed_checks).toBe(0);
+    expect(json.note).toBeUndefined();
+  });
+
+  it("counts failed checks and adds the note", async () => {
+    const t = await connectTestClient({
+      getPlayerAchievements: vi.fn(async (_id: string, appid: number) => {
+        if (appid === 1) throw new RateLimitError();
+        if (appid === 2) throw new Error("no stats");
+        return ach([1]);
+      }),
+    });
+    close = t.close;
+    const json = (await t.callTool("get_achievement_summary", { app_ids: [1, 2, 3] })).json as any;
+    expect(json.failed_checks).toBe(1);
+    expect(json.game_count).toBe(1);
+    expect(json.note).toContain("Some games could not be checked");
   });
 });

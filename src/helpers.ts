@@ -225,37 +225,45 @@ export function jsonResult(data: unknown): ToolResult {
   };
 }
 
-// Helper for parallel processing with concurrency limit
+// Helper for parallel processing with a concurrency limit. A fixed pool of
+// workers pulls the next index from a shared counter; results keep input order
+// and null results are dropped. Rejects with the first worker error.
 export async function parallelMap<T, R>(
   items: T[],
   fn: (item: T) => Promise<R | null>,
   concurrency: number
 ): Promise<R[]> {
-  const results: R[] = [];
-  const executing: Promise<void>[] = [];
+  const results: Array<R | null> = new Array(items.length).fill(null);
+  let next = 0;
+  let failed = false;
 
-  for (const item of items) {
-    const p = fn(item).then((result) => {
-      if (result !== null) results.push(result);
-    });
-    executing.push(p);
-
-    if (executing.length >= concurrency) {
-      await Promise.race(executing);
-      // Remove settled promises
-      for (let i = executing.length - 1; i >= 0; i--) {
-        const settled = await Promise.race([
-          executing[i].then(() => true),
-          Promise.resolve(false),
-        ]);
-        if (settled) executing.splice(i, 1);
+  const worker = async (): Promise<void> => {
+    while (!failed && next < items.length) {
+      const index = next++;
+      try {
+        results[index] = await fn(items[index]);
+      } catch (error) {
+        failed = true; // stop the other workers from starting new items
+        throw error;
       }
     }
-  }
+  };
 
-  await Promise.all(executing);
-  return results;
+  const poolSize = Math.max(1, Math.min(concurrency, items.length));
+  await Promise.all(Array.from({ length: poolSize }, worker));
+  return results.filter((r): r is R => r !== null);
 }
+
+// True for errors that mean "we could not check", as opposed to "the game has
+// no achievements" (rate limits, timeouts, Steam 5xx / status-less upstream errors).
+export function isScanFailure(error: unknown): boolean {
+  if (error instanceof RateLimitError || error instanceof TimeoutError) return true;
+  if (error instanceof UpstreamError) return error.status === undefined || error.status >= 500;
+  return false;
+}
+
+export const INCOMPLETE_SCAN_NOTE =
+  "Some games could not be checked (rate limiting or Steam errors); results may be incomplete. Try again later or lower max_games.";
 
 // Trade offer state mapping
 export const TRADE_OFFER_STATES: Record<number, string> = {

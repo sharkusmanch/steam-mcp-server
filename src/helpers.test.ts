@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   resolveSteamId,
   isValidVanityUrl,
@@ -12,6 +12,7 @@ import {
   jsonResult,
   offsetSchema,
   limitSchema,
+  parallelMap,
 } from "./helpers.js";
 import {
   TimeoutError,
@@ -320,5 +321,71 @@ describe("limitSchema", () => {
     const schema = limitSchema(10, 20);
     expect(schema.safeParse(20).success).toBe(true);
     expect(schema.safeParse(21).success).toBe(false);
+  });
+});
+
+describe("parallelMap", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+  it("never exceeds the concurrency limit and processes every item", async () => {
+    vi.useFakeTimers();
+    let active = 0;
+    let peak = 0;
+    const items = Array.from({ length: 100 }, (_, i) => i);
+    const promise = parallelMap(
+      items,
+      async (n) => {
+        active++;
+        peak = Math.max(peak, active);
+        await delay(5 + (n % 7) * 3);
+        active--;
+        return n;
+      },
+      10
+    );
+    await vi.runAllTimersAsync();
+    const out = await promise;
+    expect(peak).toBeLessThanOrEqual(10);
+    expect(peak).toBeGreaterThan(1);
+    expect(out).toHaveLength(100);
+  });
+
+  it("preserves input order regardless of completion order and drops null", async () => {
+    vi.useFakeTimers();
+    const promise = parallelMap(
+      [1, 2, 3, 4, 5],
+      async (n) => {
+        await delay((6 - n) * 10);
+        return n % 2 === 0 ? null : n * 10;
+      },
+      5
+    );
+    await vi.runAllTimersAsync();
+    expect(await promise).toEqual([10, 30, 50]);
+  });
+
+  it("handles empty input", async () => {
+    expect(await parallelMap([], async () => 1, 10)).toEqual([]);
+  });
+
+  it("rejects with the worker error without unhandled rejections", async () => {
+    vi.useFakeTimers();
+    const boom = new Error("boom");
+    const promise = parallelMap(
+      [1, 2, 3, 4, 5, 6],
+      async (n) => {
+        await delay(n * 10);
+        if (n === 2) throw boom;
+        return n;
+      },
+      3
+    );
+    const assertion = expect(promise).rejects.toBe(boom);
+    await vi.runAllTimersAsync();
+    await assertion;
   });
 });
