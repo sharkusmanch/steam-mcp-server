@@ -655,8 +655,14 @@ export class SteamClient {
     return data.achievementpercentages?.achievements ?? [];
   }
 
-  async getAppDetails(appId: number): Promise<Record<string, unknown> | null> {
-    const url = `https://store.steampowered.com/api/appdetails?appids=${appId}`;
+  async getAppDetails(
+    appId: number,
+    options: { countryCode?: string; language?: string } = {}
+  ): Promise<Record<string, unknown> | null> {
+    const query = new URLSearchParams({ appids: String(appId) });
+    if (options.countryCode) query.set("cc", options.countryCode.toLowerCase());
+    if (options.language) query.set("l", options.language);
+    const url = `https://store.steampowered.com/api/appdetails?${query}`;
     const data = await this.fetchJson<
       Record<string, { success: boolean; data: Record<string, unknown> }>
     >(url);

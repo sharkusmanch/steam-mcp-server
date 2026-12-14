@@ -704,6 +704,21 @@ describe("SteamClient", () => {
       expect(url.searchParams.has("key")).toBe(false);
     });
 
+    it("sends cc (lower-case) and l when given", async () => {
+      respondWith({ "440": { success: true, data: {} } });
+      await client.getAppDetails(440, { countryCode: "GB", language: "german" });
+      const url = lastUrl();
+      expect(url.searchParams.get("cc")).toBe("gb");
+      expect(url.searchParams.get("l")).toBe("german");
+    });
+
+    it("omits cc and l by default", async () => {
+      respondWith({ "440": { success: true, data: {} } });
+      await client.getAppDetails(440);
+      expect(lastUrl().searchParams.has("cc")).toBe(false);
+      expect(lastUrl().searchParams.has("l")).toBe(false);
+    });
+
     it("returns null when success is false", async () => {
       respondWith({ "440": { success: false } });
       expect(await client.getAppDetails(440)).toBeNull();

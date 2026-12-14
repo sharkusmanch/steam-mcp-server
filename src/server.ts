@@ -237,20 +237,65 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     "get_game_details",
     {
       title: "Get Game Details",
-      description: "Get detailed information about a Steam game including description, price, and requirements",
+      description:
+        "Get information about a Steam game. By default returns a compact summary (name, price, platforms, genres, review scores, etc.); set detail_level to 'full' for the complete store payload including long HTML descriptions and system requirements.",
       inputSchema: {
         app_id: z.number().int().positive().describe("Steam application ID"),
+        country_code: countryCodeSchema,
+        language: languageSchema,
+        detail_level: z
+          .enum(["summary", "full"])
+          .optional()
+          .default("summary")
+          .describe("summary (default) is compact; full returns the raw store payload"),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    withErrorHandling(async ({ app_id }) => {
-      const details = await steam.getAppDetails(app_id);
+    withErrorHandling(async ({ app_id, country_code, language, detail_level }) => {
+      const details = await steam.getAppDetails(app_id, { countryCode: country_code, language });
       if (!details) {
         return { content: [{ type: "text", text: "Game not found" }] };
       }
-      return {
-        content: [{ type: "text", text: JSON.stringify(details, null, 2) }],
-      };
+      if (detail_level === "full") {
+        return {
+          content: [{ type: "text", text: JSON.stringify(details, null, 2) }],
+        };
+      }
+      const d = details as any;
+      const price = d.price_overview;
+      const descriptions = (list: unknown): string[] =>
+        Array.isArray(list) ? list.map((x: { description: string }) => x.description) : [];
+      return jsonResult({
+        app_id: d.steam_appid ?? app_id,
+        name: d.name,
+        type: d.type,
+        is_free: d.is_free,
+        short_description: d.short_description,
+        developers: d.developers,
+        publishers: d.publishers,
+        release_date: d.release_date
+          ? { coming_soon: d.release_date.coming_soon, date: d.release_date.date }
+          : null,
+        price: price
+          ? {
+              currency: price.currency,
+              initial_formatted: price.initial_formatted,
+              final_formatted: price.final_formatted,
+              discount_percent: price.discount_percent,
+            }
+          : null,
+        platforms: d.platforms,
+        genres: descriptions(d.genres),
+        categories: descriptions(d.categories),
+        metacritic_score: d.metacritic?.score ?? null,
+        recommendations: d.recommendations?.total ?? null,
+        achievement_count: d.achievements?.total ?? null,
+        dlc_count: Array.isArray(d.dlc) ? d.dlc.length : 0,
+        required_age: d.required_age,
+        website: d.website,
+        header_image: d.header_image,
+        store_url: `https://store.steampowered.com/app/${app_id}`,
+      });
     })
   );
 

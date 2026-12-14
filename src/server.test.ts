@@ -495,3 +495,119 @@ describe("task 9 tool parameter and output fixes", () => {
     });
   });
 });
+
+describe("get_game_details summary and locale", () => {
+  let close: (() => Promise<void>) | undefined;
+  afterEach(async () => {
+    await close?.();
+    close = undefined;
+  });
+
+  const raw = {
+    steam_appid: 440,
+    name: "Team Fortress 2",
+    type: "game",
+    is_free: false,
+    short_description: "Short.",
+    detailed_description: "<p>Long</p>",
+    about_the_game: "<p>About</p>",
+    pc_requirements: { minimum: "<ul>x</ul>" },
+    developers: ["Valve"],
+    publishers: ["Valve"],
+    release_date: { coming_soon: false, date: "10 Oct, 2007" },
+    price_overview: {
+      currency: "USD",
+      initial: 2000,
+      final: 1000,
+      discount_percent: 50,
+      initial_formatted: "$20.00",
+      final_formatted: "$10.00",
+    },
+    platforms: { windows: true, mac: false, linux: true },
+    genres: [{ id: "1", description: "Action" }],
+    categories: [{ id: 1, description: "Multi-player" }, { id: 2, description: "Co-op" }],
+    metacritic: { score: 92, url: "x" },
+    recommendations: { total: 1234 },
+    achievements: { total: 520 },
+    dlc: [1, 2, 3],
+    required_age: 0,
+    website: null,
+    header_image: "https://img/h.jpg",
+  };
+
+  it("returns a compact summary by default", async () => {
+    const getAppDetails = vi.fn(async (..._a: unknown[]) => raw);
+    const t = await connectTestClient({ getAppDetails });
+    close = t.close;
+    const res = await t.callTool("get_game_details", { app_id: 440 });
+    expect(getAppDetails).toHaveBeenCalledWith(440, { countryCode: "US", language: "english" });
+    expect(res.json).toEqual({
+      app_id: 440,
+      name: "Team Fortress 2",
+      type: "game",
+      is_free: false,
+      short_description: "Short.",
+      developers: ["Valve"],
+      publishers: ["Valve"],
+      release_date: { coming_soon: false, date: "10 Oct, 2007" },
+      price: {
+        currency: "USD",
+        initial_formatted: "$20.00",
+        final_formatted: "$10.00",
+        discount_percent: 50,
+      },
+      platforms: { windows: true, mac: false, linux: true },
+      genres: ["Action"],
+      categories: ["Multi-player", "Co-op"],
+      metacritic_score: 92,
+      recommendations: 1234,
+      achievement_count: 520,
+      dlc_count: 3,
+      required_age: 0,
+      website: null,
+      header_image: "https://img/h.jpg",
+      store_url: "https://store.steampowered.com/app/440",
+    });
+    const text = JSON.stringify(res.json);
+    expect(text).not.toContain("detailed_description");
+    expect(text).not.toContain("about_the_game");
+    expect(text).not.toContain("pc_requirements");
+  });
+
+  it("uses null/0/[] for missing optional fields", async () => {
+    const t = await connectTestClient({
+      getAppDetails: vi.fn(async () => ({ steam_appid: 1, name: "Free", is_free: true })),
+    });
+    close = t.close;
+    const json = (await t.callTool("get_game_details", { app_id: 1 })).json as any;
+    expect(json.price).toBeNull();
+    expect(json.metacritic_score).toBeNull();
+    expect(json.recommendations).toBeNull();
+    expect(json.achievement_count).toBeNull();
+    expect(json.dlc_count).toBe(0);
+    expect(json.genres).toEqual([]);
+    expect(json.categories).toEqual([]);
+  });
+
+  it("passes the raw payload through for detail_level full", async () => {
+    const t = await connectTestClient({ getAppDetails: vi.fn(async () => raw) });
+    close = t.close;
+    const res = await t.callTool("get_game_details", { app_id: 440, detail_level: "full" });
+    expect(res.json).toEqual(raw);
+  });
+
+  it("forwards country_code and language", async () => {
+    const getAppDetails = vi.fn(async (..._a: unknown[]) => raw);
+    const t = await connectTestClient({ getAppDetails });
+    close = t.close;
+    await t.callTool("get_game_details", { app_id: 440, country_code: "gb", language: "german" });
+    expect(getAppDetails).toHaveBeenCalledWith(440, { countryCode: "gb", language: "german" });
+  });
+
+  it("rejects a bad country_code and detail_level", async () => {
+    const t = await connectTestClient({});
+    close = t.close;
+    expect((await t.callTool("get_game_details", { app_id: 440, country_code: "USA" })).isError).toBe(true);
+    expect((await t.callTool("get_game_details", { app_id: 440, detail_level: "x" })).isError).toBe(true);
+  });
+});
