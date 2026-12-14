@@ -128,22 +128,6 @@ describe("get_perfect_games", () => {
     expect(getPlayerAchievements.mock.calls[0]).toHaveLength(2);
   });
 
-  it("passes language to get_achievements and get_game_schema", async () => {
-    const getPlayerAchievements = vi.fn(async () => ach([1]));
-    const getSchemaForGame = vi.fn(async () => ({ gameName: "G", gameVersion: "1" }));
-    const t = await connectTestClient({ getPlayerAchievements, getSchemaForGame });
-    close = t.close;
-    const sid = "76561198000000000";
-    await t.callTool("get_achievements", { steam_id: sid, app_id: 1 });
-    await t.callTool("get_achievements", { steam_id: sid, app_id: 1, language: "german" });
-    await t.callTool("get_game_schema", { app_id: 1 });
-    await t.callTool("get_game_schema", { app_id: 1, language: "french" });
-    expect(getPlayerAchievements.mock.calls.map((c) => (c as unknown[])[2])).toEqual(["english", "german"]);
-    expect(getSchemaForGame.mock.calls.map((c) => (c as unknown[])[1])).toEqual(["english", "french"]);
-    const bad = await t.callTool("get_achievements", { steam_id: sid, app_id: 1, language: "De-1" });
-    expect(bad.isError).toBe(true);
-  });
-
   it("scans the most-played games first and reports truncation", async () => {
     const getPlayerAchievements = vi.fn(async () => ach([1]));
     const t = await connectTestClient({
@@ -193,6 +177,30 @@ describe("get_perfect_games", () => {
   });
 });
 
+describe("get_achievements and get_game_schema language", () => {
+  let close: (() => Promise<void>) | undefined;
+  afterEach(async () => {
+    await close?.();
+    close = undefined;
+  });
+
+  it("passes language to get_achievements and get_game_schema", async () => {
+    const getPlayerAchievements = vi.fn(async () => ach([1]));
+    const getSchemaForGame = vi.fn(async () => ({ gameName: "G", gameVersion: "1" }));
+    const t = await connectTestClient({ getPlayerAchievements, getSchemaForGame });
+    close = t.close;
+    const sid = "76561198000000000";
+    await t.callTool("get_achievements", { steam_id: sid, app_id: 1 });
+    await t.callTool("get_achievements", { steam_id: sid, app_id: 1, language: "german" });
+    await t.callTool("get_game_schema", { app_id: 1 });
+    await t.callTool("get_game_schema", { app_id: 1, language: "french" });
+    expect(getPlayerAchievements.mock.calls.map((c) => (c as unknown[])[2])).toEqual(["english", "german"]);
+    expect(getSchemaForGame.mock.calls.map((c) => (c as unknown[])[1])).toEqual(["english", "french"]);
+    const bad = await t.callTool("get_achievements", { steam_id: sid, app_id: 1, language: "De-1" });
+    expect(bad.isError).toBe(true);
+  });
+});
+
 describe("get_achievement_summary", () => {
   let close: (() => Promise<void>) | undefined;
   afterEach(async () => {
@@ -214,6 +222,14 @@ describe("get_achievement_summary", () => {
     expect(json.summaries[0]).toMatchObject({ unlocked: 1, total: 2, percent: 50 });
     expect(json.failed_checks).toBe(0);
     expect(json.note).toBeUndefined();
+  });
+
+  it("does not request a language for achievement scans", async () => {
+    const getPlayerAchievements = vi.fn(async () => ach([1]));
+    const t = await connectTestClient({ getPlayerAchievements });
+    close = t.close;
+    await t.callTool("get_achievement_summary", { app_ids: [1] });
+    expect(getPlayerAchievements.mock.calls[0]).toHaveLength(2);
   });
 
   it("counts failed checks and adds the note", async () => {
@@ -304,8 +320,15 @@ describe("get_owned_games", () => {
     expect(json.returned).toBe(50);
     expect(json.has_more).toBe(false);
   });
+});
 
-  describe("task 8 tool behaviour", () => {
+describe("get_inventory / get_trade_offer / get_trade_offers behaviour", () => {
+  let close: (() => Promise<void>) | undefined;
+  afterEach(async () => {
+    await close?.();
+    close = undefined;
+  });
+
     it("rejects a non-numeric start_assetid for get_inventory", async () => {
       const getInventory = vi.fn();
       const t = await connectTestClient({ getInventory });
@@ -393,7 +416,6 @@ describe("get_owned_games", () => {
       expect(res.json.truncated).toBe(false);
       expect(res.json.note).toBeUndefined();
     });
-  });
 });
 
 describe("task 9 tool parameter and output fixes", () => {

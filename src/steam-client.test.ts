@@ -472,6 +472,10 @@ describe("SteamClient", () => {
   });
 
   describe("searchStore", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it("returns only type='app' rows with numeric appids", async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
@@ -526,7 +530,6 @@ describe("SteamClient", () => {
 
       expect(result.apps).toHaveLength(1);
       expect(mockFetch).toHaveBeenCalledTimes(2);
-      vi.useRealTimers();
     });
   });
 
@@ -1073,6 +1076,10 @@ describe("SteamClient", () => {
   });
 
   describe("task 8 client correctness", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it("maps HTTP 400 to BadRequestError without retrying", async () => {
       mockFetch.mockResolvedValueOnce({ ok: false, status: 400, statusText: "Bad Request" });
       await expect(client.getPlayerSummaries([STEAMID])).rejects.toBeInstanceOf(BadRequestError);
@@ -1170,7 +1177,6 @@ describe("SteamClient", () => {
         new URL(c[0] as string).searchParams.get("time_historical_cutoff")
       );
       expect(cutoffs).toEqual(["1704067200", "1704067200"]);
-      vi.useRealTimers();
     });
   });
 
