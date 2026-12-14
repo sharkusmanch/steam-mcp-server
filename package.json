@@ -42,7 +42,7 @@
   },
   "homepage": "https://github.com/sharkusmanch/steam-mcp-server#readme",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
