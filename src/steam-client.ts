@@ -558,16 +558,26 @@ export class SteamClient {
 
   async getOwnedGames(
     steamId: string,
-    includeAppInfo = true,
-    includePlayedFreeGames = true
+    options: {
+      includeAppInfo?: boolean;
+      includePlayedFreeGames?: boolean;
+      appIds?: number[];
+      includeUnvettedApps?: boolean;
+    } = {}
   ): Promise<OwnedGame[]> {
-    const data = await this.request<{
-      response: { game_count: number; games: OwnedGame[] };
-    }>("IPlayerService", "GetOwnedGames", 1, {
+    const { includeAppInfo = true, includePlayedFreeGames = true, appIds, includeUnvettedApps = false } = options;
+    const params: Record<string, string | number | boolean> = {
       steamid: steamId,
       include_appinfo: includeAppInfo,
       include_played_free_games: includePlayedFreeGames,
+    };
+    appIds?.forEach((id, i) => {
+      params[`appids_filter[${i}]`] = id;
     });
+    if (includeUnvettedApps) params.skip_unvetted_apps = false;
+    const data = await this.request<{
+      response: { game_count: number; games: OwnedGame[] };
+    }>("IPlayerService", "GetOwnedGames", 1, params);
     return data.response.games ?? [];
   }
 

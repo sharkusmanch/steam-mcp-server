@@ -195,3 +195,75 @@ describe("get_achievement_summary", () => {
     );
   });
 });
+
+describe("get_owned_games", () => {
+  let close: (() => Promise<void>) | undefined;
+  afterEach(async () => {
+    await close?.();
+    close = undefined;
+  });
+
+  const many = (n: number) => Array.from({ length: n }, (_, i) => game(i + 1, i));
+
+  it("pages 100 games by default and reports has_more", async () => {
+    const getOwnedGames = vi.fn(async (_id: string, _opts?: unknown) => many(250));
+    const t = await connectTestClient({ getOwnedGames });
+    close = t.close;
+    const json = (await t.callTool("get_owned_games")).json as any;
+    expect(json.total_games).toBe(250);
+    expect(json.returned).toBe(100);
+    expect(json.has_more).toBe(true);
+    expect(getOwnedGames.mock.calls[0]?.[1]).toMatchObject({ appIds: undefined, includeUnvettedApps: false });
+  });
+
+  it("passes app_ids and computes not_owned", async () => {
+    const getOwnedGames = vi.fn(async (_id: string, _opts?: unknown) => [game(1, 5), game(3, 10)]);
+    const t = await connectTestClient({ getOwnedGames });
+    close = t.close;
+    const json = (await t.callTool("get_owned_games", { app_ids: [1, 2, 3, 4] })).json as any;
+    expect(json.not_owned).toEqual([2, 4]);
+    expect(json.total_games).toBe(2);
+    expect(getOwnedGames.mock.calls[0]?.[1]).toMatchObject({ appIds: [1, 2, 3, 4] });
+  });
+
+  it("omits not_owned without app_ids", async () => {
+    const t = await connectTestClient({ getOwnedGames: vi.fn(async () => [game(1, 5)]) });
+    close = t.close;
+    const json = (await t.callTool("get_owned_games")).json as any;
+    expect(json.not_owned).toBeUndefined();
+  });
+
+  it("forwards include_unvetted_apps and include_free_games", async () => {
+    const getOwnedGames = vi.fn(async (_id: string, _opts?: unknown) => [] as ReturnType<typeof game>[]);
+    const t = await connectTestClient({ getOwnedGames });
+    close = t.close;
+    await t.callTool("get_owned_games", { include_unvetted_apps: true, include_free_games: false });
+    expect(getOwnedGames.mock.calls[0]?.[1]).toMatchObject({
+      includeUnvettedApps: true,
+      includePlayedFreeGames: false,
+    });
+  });
+
+  it("sorts by playtime, name and recent", async () => {
+    const games = [
+      { ...game(1, 10), name: "Bravo", playtime_2weeks: 1 },
+      { ...game(2, 30), name: "Alpha", playtime_2weeks: 0 },
+      { ...game(3, 20), name: "Charlie", playtime_2weeks: 9 },
+    ];
+    const t = await connectTestClient({ getOwnedGames: vi.fn(async () => [...games]) });
+    close = t.close;
+    const ids = async (sort_by?: string) =>
+      ((await t.callTool("get_owned_games", sort_by ? { sort_by } : {})).json as any).games.map((g: any) => g.appid);
+    expect(await ids()).toEqual([2, 3, 1]);
+    expect(await ids("name")).toEqual([2, 1, 3]);
+    expect(await ids("recent")).toEqual([3, 1, 2]);
+  });
+
+  it("applies offset", async () => {
+    const t = await connectTestClient({ getOwnedGames: vi.fn(async () => many(250)) });
+    close = t.close;
+    const json = (await t.callTool("get_owned_games", { offset: 200, limit: 100 })).json as any;
+    expect(json.returned).toBe(50);
+    expect(json.has_more).toBe(false);
+  });
+});

@@ -524,10 +524,40 @@ describe("SteamClient", () => {
 
     it("passes through false flags", async () => {
       respondWith({ response: { game_count: 0 } });
-      await client.getOwnedGames(STEAMID, false, false);
+      await client.getOwnedGames(STEAMID, { includeAppInfo: false, includePlayedFreeGames: false });
       const url = lastUrl();
       expect(url.searchParams.get("include_appinfo")).toBe("false");
       expect(url.searchParams.get("include_played_free_games")).toBe("false");
+    });
+
+    it("sends no filter or unvetted params by default", async () => {
+      respondWith({ response: { game_count: 0 } });
+      await client.getOwnedGames(STEAMID);
+      const url = lastUrl();
+      expect(url.searchParams.has("appids_filter[0]")).toBe(false);
+      expect(url.searchParams.has("skip_unvetted_apps")).toBe(false);
+    });
+
+    it("sends appids_filter[i] params for appIds", async () => {
+      respondWith({ response: { game_count: 0 } });
+      await client.getOwnedGames(STEAMID, { appIds: [440, 730, 570] });
+      const url = lastUrl();
+      expect(url.searchParams.get("appids_filter[0]")).toBe("440");
+      expect(url.searchParams.get("appids_filter[1]")).toBe("730");
+      expect(url.searchParams.get("appids_filter[2]")).toBe("570");
+      expect(url.searchParams.has("appids_filter[3]")).toBe(false);
+    });
+
+    it("ignores an empty appIds list", async () => {
+      respondWith({ response: { game_count: 0 } });
+      await client.getOwnedGames(STEAMID, { appIds: [] });
+      expect(lastUrl().searchParams.has("appids_filter[0]")).toBe(false);
+    });
+
+    it("sends skip_unvetted_apps=false when includeUnvettedApps is set", async () => {
+      respondWith({ response: { game_count: 0 } });
+      await client.getOwnedGames(STEAMID, { includeUnvettedApps: true });
+      expect(lastUrl().searchParams.get("skip_unvetted_apps")).toBe("false");
     });
 
     it("returns [] when games is missing", async () => {

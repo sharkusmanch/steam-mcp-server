@@ -149,7 +149,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     "get_owned_games",
     {
       title: "Get Owned Games",
-      description: "Get games owned by a player with playtime statistics. Use limit/offset for pagination.",
+      description: "Get games owned by a player with playtime statistics (100 per page by default; use limit/offset for pagination). Pass app_ids to check whether the player owns specific games.",
       inputSchema: {
         steam_id: steamIdSchema,
         include_free_games: z
@@ -157,14 +157,19 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
           .optional()
           .default(true)
           .describe("Include free-to-play games"),
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(200)
-          .optional()
-          .describe("Max games to return (default: all, max 200)"),
+        limit: limitSchema(100),
         offset: offsetSchema,
+        app_ids: z
+          .array(z.number().int().positive())
+          .min(1)
+          .max(100)
+          .optional()
+          .describe("Only return these app IDs — use to check whether the player owns specific games"),
+        include_unvetted_apps: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Include apps Steam hides by default (e.g. unreleased or playtest apps)"),
         sort_by: z
           .enum(["playtime", "name", "recent"])
           .optional()
@@ -173,8 +178,12 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    withErrorHandling(async ({ steam_id, include_free_games, limit, offset, sort_by }) => {
-      const games = await steam.getOwnedGames(getSteamId(steam_id), true, include_free_games);
+    withErrorHandling(async ({ steam_id, include_free_games, limit, offset, app_ids, include_unvetted_apps, sort_by }) => {
+      const games = await steam.getOwnedGames(getSteamId(steam_id), {
+        includePlayedFreeGames: include_free_games,
+        appIds: app_ids,
+        includeUnvettedApps: include_unvetted_apps,
+      });
 
       // Sort
       if (sort_by === "name") {
@@ -185,14 +194,15 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         games.sort((a, b) => b.playtime_forever - a.playtime_forever);
       }
 
-      const total = games.length;
-      const sliced = games.slice(offset, limit ? offset + limit : undefined);
+      const { page, total, returned, has_more } = paginate(games, offset, limit);
+      const owned = new Set(games.map((g) => g.appid));
       return jsonResult({
         total_games: total,
-        returned: sliced.length,
+        returned,
         offset,
-        has_more: offset + sliced.length < total,
-        games: sliced,
+        has_more,
+        ...(app_ids ? { not_owned: app_ids.filter((id) => !owned.has(id)) } : {}),
+        games: page,
       });
     })
   );
@@ -336,7 +346,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     },
     withErrorHandling(async ({ steam_id, max_games, limit, offset }) => {
       const id = getSteamId(steam_id);
-      const games = await steam.getOwnedGames(id, true, true);
+      const games = await steam.getOwnedGames(id);
 
       // Filter to games that have achievements AND have been played, then cap the
       // scan to bound the number of upstream calls.
