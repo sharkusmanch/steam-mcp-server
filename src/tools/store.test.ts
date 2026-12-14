@@ -149,16 +149,58 @@ describe("store and chart tools", () => {
     it("returns ranked games and passes limit as page_count", async () => {
       const getWeeklyTopSellers = vi.fn(async () => fixture("store-weekly-top-sellers"));
       const t = await connect({ getWeeklyTopSellers });
-      const r = await t.callTool("get_weekly_top_sellers", { limit: 3, country_code: "gb" });
-      expect(getWeeklyTopSellers).toHaveBeenCalledWith("gb", "english", 3);
+      const r = await t.callTool("get_weekly_top_sellers", { limit: 2, country_code: "gb" });
+      expect(getWeeklyTopSellers).toHaveBeenCalledWith("gb", "english", 2);
       expect(r.json.week_start).toBe(new Date(1796083200 * 1000).toISOString());
-      expect(r.json.returned).toBeLessThanOrEqual(3);
+      expect(r.json.returned).toBe(2);
       expect(r.json.games[0]).toEqual({
         rank: 1,
         app_id: 2272360,
         name: "Warhammer 40,000: Dawn of War IV",
         last_week_rank: 2,
         consecutive_weeks: 4,
+      });
+    });
+  });
+
+  describe("output stability", () => {
+    it("get_store_items still succeeds with empty tags when the tag fetch fails", async () => {
+      const t = await connect({
+        getStoreItems: async () => storeItems,
+        getTagNames: async () => {
+          throw new Error("tags down");
+        },
+      });
+      const r = await t.callTool("get_store_items", { app_ids: [1245620, 440] });
+      expect(r.isError).toBe(false);
+      expect(r.json.items.map((i: { tags: string[] }) => i.tags)).toEqual([[], []]);
+    });
+
+    it("returns null release_date when Steam gives none or 0", async () => {
+      const noDate = { id: 6, appid: 6, success: 1, release: { steam_release_date: 0 } };
+      const t = await connect({ getStoreItems: async () => [noDate], getTagNames: async () => tags });
+      const r = await t.callTool("get_store_items", { app_ids: [6] });
+      expect(r.json.items[0]).toMatchObject({ release_date: null, short_description: null });
+      expect(r.json.items[0].price).toBeNull();
+    });
+
+    it("returns null updated when the chart has no timestamp", async () => {
+      const t = await connect({
+        getMostPlayedGames: async () => ({ ranks: [] }),
+        getAppNames: async () => new Map(),
+      });
+      const r = await t.callTool("get_top_games");
+      expect(r.json).toMatchObject({ updated: null, returned: 0 });
+    });
+
+    it("keeps weekly rows stable without last_week_rank or start_date", async () => {
+      const t = await connect({
+        getWeeklyTopSellers: async () => ({ ranks: [{ rank: 1, appid: 9, item: { name: "Nine" } }] }),
+      });
+      const r = await t.callTool("get_weekly_top_sellers");
+      expect(r.json.week_start).toBeNull();
+      expect(r.json.games[0]).toEqual({
+        rank: 1, app_id: 9, name: "Nine", last_week_rank: null, consecutive_weeks: null,
       });
     });
   });

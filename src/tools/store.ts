@@ -10,7 +10,9 @@ import {
   withErrorHandling,
 } from "../helpers.js";
 
-const iso = (sec: number) => new Date(sec * 1000).toISOString();
+// Missing or zero timestamps mean "unknown", not the 1970 epoch.
+const iso = (sec: number | undefined): string | null =>
+  sec ? new Date(sec * 1000).toISOString() : null;
 
 const FEATURED_KEYS = ["specials", "top_sellers", "new_releases", "coming_soon"] as const;
 
@@ -23,17 +25,16 @@ function shapeStoreItem(item: StoreItem, tagNames: Map<number, string>) {
   const review = item.reviews?.summary_filtered;
   return {
     app_id: item.appid,
-    name: item.name,
-    short_description: item.basic_info?.short_description,
+    name: item.name ?? null,
+    short_description: item.basic_info?.short_description ?? null,
     developers: (item.basic_info?.developers ?? []).map((d) => d.name),
     publishers: (item.basic_info?.publishers ?? []).map((p) => p.name),
-    release_date:
-      item.release?.steam_release_date !== undefined ? iso(item.release.steam_release_date) : null,
+    release_date: iso(item.release?.steam_release_date),
     coming_soon: item.release?.is_coming_soon ?? false,
     is_free: item.is_free ?? false,
     price: option
       ? {
-          final: option.formatted_final_price,
+          final: option.formatted_final_price ?? null,
           original: option.formatted_original_price ?? null,
           discount_percent: option.discount_pct ?? 0,
         }
@@ -91,7 +92,8 @@ export function registerStoreTools(server: McpServer, steam: SteamClient): void 
     withErrorHandling(async ({ app_ids, country_code, language }) => {
       const [storeItems, tagNames] = await Promise.all([
         steam.getStoreItems(app_ids, country_code, language),
-        steam.getTagNames(language),
+        // Tags are decoration: a failed tag lookup must not fail the whole call.
+        steam.getTagNames(language).catch(() => new Map<number, string>()),
       ]);
       const byId = new Map<number, StoreItem>();
       for (const item of storeItems) byId.set(item.id, item);
@@ -128,7 +130,7 @@ export function registerStoreTools(server: McpServer, steam: SteamClient): void 
         rank: r.rank,
         app_id: r.appid,
         name: names.get(r.appid) ?? null,
-        peak_in_game: r.peak_in_game,
+        peak_in_game: r.peak_in_game ?? null,
         ...(r.concurrent_in_game !== undefined ? { concurrent_in_game: r.concurrent_in_game } : {}),
         ...(r.last_week_rank !== undefined ? { last_week_rank: r.last_week_rank } : {}),
       }));
@@ -154,8 +156,8 @@ export function registerStoreTools(server: McpServer, steam: SteamClient): void 
         rank: r.rank,
         app_id: r.appid,
         name: r.item?.name ?? null,
-        last_week_rank: r.last_week_rank,
-        consecutive_weeks: r.consecutive_weeks,
+        last_week_rank: r.last_week_rank ?? null,
+        consecutive_weeks: r.consecutive_weeks ?? null,
       }));
       return jsonResult({ week_start: iso(start_date), returned: games.length, games });
     })
@@ -174,10 +176,7 @@ export function registerStoreTools(server: McpServer, steam: SteamClient): void 
       annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ category, country_code, limit }) => {
-      const data = (await steam.getFeaturedCategories(country_code, "english")) as Record<
-        string,
-        { items?: FeaturedItem[] } | undefined
-      >;
+      const data = await steam.getFeaturedCategories(country_code, "english");
       const keys = category ? [category] : FEATURED_KEYS;
       const categories: Record<string, ReturnType<typeof shapeFeaturedItem>[]> = {};
       for (const key of keys) {

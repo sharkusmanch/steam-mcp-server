@@ -495,7 +495,9 @@ export interface FeaturedItem {
   linux_available?: boolean;
 }
 
-export type FeaturedCategories = Record<string, { items?: FeaturedItem[] } | unknown>;
+export type FeaturedCategories = Partial<
+  Record<"specials" | "top_sellers" | "new_releases" | "coming_soon", { items?: FeaturedItem[] }>
+>;
 
 export class SteamClient {
   private apiKey: string;
@@ -1041,29 +1043,29 @@ export class SteamClient {
     return cached;
   }
 
-  async getMostPlayedGames(): Promise<{ rollup_date: number; ranks: ChartRank[] }> {
+  async getMostPlayedGames(): Promise<{ rollup_date?: number; ranks: ChartRank[] }> {
     const data = await this.request<{ response?: { rollup_date?: number; ranks?: ChartRank[] } }>(
       "ISteamChartsService",
       "GetMostPlayedGames",
       1
     );
-    return { rollup_date: data.response?.rollup_date ?? 0, ranks: data.response?.ranks ?? [] };
+    return { rollup_date: data.response?.rollup_date, ranks: data.response?.ranks ?? [] };
   }
 
-  async getGamesByConcurrentPlayers(): Promise<{ last_update: number; ranks: ChartRank[] }> {
+  async getGamesByConcurrentPlayers(): Promise<{ last_update?: number; ranks: ChartRank[] }> {
     const data = await this.request<{ response?: { last_update?: number; ranks?: ChartRank[] } }>(
       "ISteamChartsService",
       "GetGamesByConcurrentPlayers",
       1
     );
-    return { last_update: data.response?.last_update ?? 0, ranks: data.response?.ranks ?? [] };
+    return { last_update: data.response?.last_update, ranks: data.response?.ranks ?? [] };
   }
 
   async getWeeklyTopSellers(
     countryCode: string,
     language: string,
     pageCount: number
-  ): Promise<{ start_date: number; ranks: TopSellerRank[] }> {
+  ): Promise<{ start_date?: number; ranks: TopSellerRank[] }> {
     const input = {
       context: { country_code: countryCode.toUpperCase(), language },
       page_start: 0,
@@ -1076,7 +1078,7 @@ export class SteamClient {
       1,
       { input_json: JSON.stringify(input) }
     );
-    return { start_date: data.response?.start_date ?? 0, ranks: data.response?.ranks ?? [] };
+    return { start_date: data.response?.start_date, ranks: data.response?.ranks ?? [] };
   }
 
   async getFeaturedCategories(countryCode: string, language: string): Promise<FeaturedCategories> {
