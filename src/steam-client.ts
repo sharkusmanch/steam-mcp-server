@@ -499,6 +499,23 @@ export type FeaturedCategories = Partial<
   Record<"specials" | "top_sellers" | "new_releases" | "coming_soon", { items?: FeaturedItem[] }>
 >;
 
+export interface WorkshopItem {
+  result?: number;
+  publishedfileid: string;
+  title?: string;
+  creator?: string;
+  consumer_appid?: number;
+  short_description?: string;
+  file_size?: string | number;
+  subscriptions?: number;
+  favorited?: number;
+  views?: number;
+  tags?: Array<{ tag: string; display_name?: string }>;
+  time_created?: number;
+  time_updated?: number;
+  vote_data?: { score?: number };
+}
+
 export class SteamClient {
   private apiKey: string;
   private tagNames = new Map<string, Promise<Map<number, string>>>();
@@ -1086,6 +1103,71 @@ export class SteamClient {
     url.searchParams.set("cc", countryCode.toLowerCase());
     url.searchParams.set("l", language);
     return this.fetchJson<FeaturedCategories>(url.toString(), { retries: 1 });
+  }
+
+  // === Workshop Methods ===
+
+  async queryWorkshopFiles(opts: {
+    appId: number;
+    searchText?: string;
+    queryType: number;
+    page: number;
+    perPage: number;
+  }): Promise<{ total: number; items: WorkshopItem[] }> {
+    const params: Record<string, string | number | boolean> = {
+      appid: opts.appId,
+      query_type: opts.queryType,
+      page: opts.page,
+      numperpage: opts.perPage,
+      return_short_description: true,
+      return_tags: true,
+      return_vote_data: true,
+    };
+    if (opts.searchText) params.search_text = opts.searchText;
+    const data = await this.request<{
+      response?: { total?: number; publishedfiledetails?: WorkshopItem[] };
+    }>("IPublishedFileService", "QueryFiles", 1, params);
+    return {
+      total: data.response?.total ?? 0,
+      items: data.response?.publishedfiledetails ?? [],
+    };
+  }
+
+  async getWorkshopDetails(ids: string[]): Promise<WorkshopItem[]> {
+    const params: Record<string, string | number | boolean> = {
+      short_description: true,
+      includetags: true,
+      includevotes: true,
+    };
+    ids.forEach((id, i) => {
+      params[`publishedfileids[${i}]`] = id;
+    });
+    const data = await this.request<{ response?: { publishedfiledetails?: WorkshopItem[] } }>(
+      "IPublishedFileService",
+      "GetDetails",
+      1,
+      params
+    );
+    return data.response?.publishedfiledetails ?? [];
+  }
+
+  async getUserWorkshopFiles(
+    steamId: string,
+    opts: { appId: number; page: number; perPage: number }
+  ): Promise<{ total: number; items: WorkshopItem[] }> {
+    const data = await this.request<{
+      response?: { total?: number; publishedfiledetails?: WorkshopItem[] };
+    }>("IPublishedFileService", "GetUserFiles", 1, {
+      steamid: steamId,
+      appid: opts.appId,
+      page: opts.page,
+      numperpage: opts.perPage,
+      return_short_description: true,
+    });
+    return {
+      total: data.response?.total ?? 0,
+      items: data.response?.publishedfiledetails ?? [],
+    };
   }
 
   // === Wishlist Methods ===

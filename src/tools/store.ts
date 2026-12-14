@@ -7,12 +7,9 @@ import {
   languageSchema,
   limitSchema,
   jsonResult,
+  iso,
   withErrorHandling,
 } from "../helpers.js";
-
-// Missing or zero timestamps mean "unknown", not the 1970 epoch.
-const iso = (sec: number | undefined): string | null =>
-  sec ? new Date(sec * 1000).toISOString() : null;
 
 const FEATURED_KEYS = ["specials", "top_sellers", "new_releases", "coming_soon"] as const;
 

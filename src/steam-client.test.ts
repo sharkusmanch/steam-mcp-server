@@ -1346,5 +1346,64 @@ describe("SteamClient", () => {
       expect(url.searchParams.get("l")).toBe("english");
       expect(Object.keys(r)).toContain("specials");
     });
+
+    it("queryWorkshopFiles sends query params and returns total and items", async () => {
+      mockFetch.mockResolvedValueOnce(ok(fixture("workshop-query-files")));
+      const r = await client.queryWorkshopFiles({
+        appId: 440,
+        searchText: "hat",
+        queryType: 12,
+        page: 2,
+        perPage: 5,
+      });
+      const url = calledUrl();
+      expect(url.pathname).toBe("/IPublishedFileService/QueryFiles/v1/");
+      const p = url.searchParams;
+      expect(p.get("appid")).toBe("440");
+      expect(p.get("search_text")).toBe("hat");
+      expect(p.get("query_type")).toBe("12");
+      expect(p.get("page")).toBe("2");
+      expect(p.get("numperpage")).toBe("5");
+      expect(p.get("return_short_description")).toBe("true");
+      expect(p.get("return_tags")).toBe("true");
+      expect(p.get("return_vote_data")).toBe("true");
+      expect(r.total).toBe(3183);
+      expect(r.items[0].publishedfileid).toBe("642446800");
+    });
+
+    it("queryWorkshopFiles omits search_text and tolerates an empty response", async () => {
+      mockFetch.mockResolvedValueOnce(ok({ response: {} }));
+      const r = await client.queryWorkshopFiles({ appId: 440, queryType: 3, page: 1, perPage: 10 });
+      expect(calledUrl().searchParams.has("search_text")).toBe(false);
+      expect(r).toEqual({ total: 0, items: [] });
+    });
+
+    it("getWorkshopDetails sends indexed publishedfileids", async () => {
+      mockFetch.mockResolvedValueOnce(ok(fixture("workshop-get-details")));
+      const r = await client.getWorkshopDetails(["606778917", "1"]);
+      const url = calledUrl();
+      expect(url.pathname).toBe("/IPublishedFileService/GetDetails/v1/");
+      expect(url.searchParams.get("publishedfileids[0]")).toBe("606778917");
+      expect(url.searchParams.get("publishedfileids[1]")).toBe("1");
+      expect(url.searchParams.get("short_description")).toBe("true");
+      expect(url.searchParams.get("includetags")).toBe("true");
+      expect(url.searchParams.get("includevotes")).toBe("true");
+      expect(r).toHaveLength(2);
+      expect(r[1].result).toBe(9);
+    });
+
+    it("getUserWorkshopFiles sends steamid, appid and paging", async () => {
+      mockFetch.mockResolvedValueOnce(ok(fixture("workshop-get-user-files")));
+      const r = await client.getUserWorkshopFiles("76561198104867238", { appId: 0, page: 1, perPage: 10 });
+      const url = calledUrl();
+      expect(url.pathname).toBe("/IPublishedFileService/GetUserFiles/v1/");
+      expect(url.searchParams.get("steamid")).toBe("76561198104867238");
+      expect(url.searchParams.get("appid")).toBe("0");
+      expect(url.searchParams.get("page")).toBe("1");
+      expect(url.searchParams.get("numperpage")).toBe("10");
+      expect(url.searchParams.get("return_short_description")).toBe("true");
+      expect(r.total).toBe(1);
+      expect(r.items[0].publishedfileid).toBe("692085031");
+    });
   });
 });

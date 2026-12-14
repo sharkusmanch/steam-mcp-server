@@ -303,3 +303,7 @@ export const TRADE_OFFER_STATES: Record<number, string> = {
   10: "CanceledBySecondFactor",
   11: "InEscrow",
 };
+
+// Missing or zero timestamps mean "unknown", not the 1970 epoch.
+export const iso = (sec: number | undefined): string | null =>
+  sec ? new Date(sec * 1000).toISOString() : null;
