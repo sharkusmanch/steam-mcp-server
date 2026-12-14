@@ -7,6 +7,7 @@ import {
   isValidServerAddress,
   steamIdSchema,
   languageSchema,
+  countryCodeSchema,
   getPersonaState,
   accountIdToSteamId,
   paginate,
@@ -150,7 +151,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     "get_owned_games",
     {
       title: "Get Owned Games",
-      description: "Get games owned by a player with playtime statistics (100 per page by default; use limit/offset for pagination). Pass app_ids to check whether the player owns specific games.",
+      description: "Get games owned by a player with playtime statistics (100 per page by default; use limit/offset for pagination). Pass app_ids to check whether the player owns specific games; not_owned lists the requested app_ids Steam did not return (not owned, a private profile, or hidden/unvetted apps unless include_unvetted_apps is true).",
       inputSchema: {
         steam_id: steamIdSchema,
         include_free_games: z
@@ -165,7 +166,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
           .min(1)
           .max(100)
           .optional()
-          .describe("Only return these app IDs — use to check whether the player owns specific games"),
+          .describe("Only return these app IDs — use to check whether the player owns specific games. IDs Steam does not return (not owned, private profile, or hidden/unvetted apps unless include_unvetted_apps is true) are listed in not_owned"),
         include_unvetted_apps: z
           .boolean()
           .optional()
@@ -238,7 +239,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       title: "Get Game Details",
       description: "Get detailed information about a Steam game including description, price, and requirements",
       inputSchema: {
-        app_id: z.number().describe("Steam application ID"),
+        app_id: z.number().int().positive().describe("Steam application ID"),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -296,7 +297,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       description: "Get a player's statistics for a specific game",
       inputSchema: {
         steam_id: steamIdSchema,
-        app_id: z.number().describe("Steam application ID"),
+        app_id: z.number().int().positive().describe("Steam application ID"),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -314,7 +315,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       title: "Get Global Achievement Percentages",
       description: "Get global achievement unlock percentages for a game",
       inputSchema: {
-        app_id: z.number().describe("Steam application ID"),
+        app_id: z.number().int().positive().describe("Steam application ID"),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -499,7 +500,6 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
           .min(1)
           .max(500)
           .optional()
-          .default(50)
           .describe("Max items to fetch per page (default 50, max 500)"),
         count: z
           .number()
@@ -838,7 +838,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       description: "Check if a player is currently playing a game via Steam Family Sharing",
       inputSchema: {
         steam_id: steamIdSchema,
-        app_id: z.number().describe("App ID of the game being played"),
+        app_id: z.number().int().positive().describe("App ID of the game being played"),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -865,11 +865,22 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
           .min(1)
           .max(50)
           .describe("Array of stat names to retrieve, max 50 (get from get_game_schema)"),
+        start_date: z
+          .string()
+          .date()
+          .optional()
+          .describe("Optional start of the stats window, YYYY-MM-DD (UTC midnight)"),
+        end_date: z
+          .string()
+          .date()
+          .optional()
+          .describe("Optional end of the stats window, YYYY-MM-DD (UTC midnight)"),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    withErrorHandling(async ({ app_id, stat_names }) => {
-      const stats = await steam.getGlobalStatsForGame(app_id, stat_names);
+    withErrorHandling(async ({ app_id, stat_names, start_date, end_date }) => {
+      const toUnix = (d: string | undefined) => (d ? Math.floor(Date.parse(`${d}T00:00:00Z`) / 1000) : undefined);
+      const stats = await steam.getGlobalStatsForGame(app_id, stat_names, toUnix(start_date), toUnix(end_date));
       return jsonResult({ count: stats.length, stats });
     })
   );
@@ -885,11 +896,13 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         query: z.string().min(1).max(100).describe("Search query to match against app names"),
         limit: limitSchema(25, 100),
         offset: offsetSchema,
+        country_code: countryCodeSchema,
+        language: languageSchema,
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    withErrorHandling(async ({ query, limit, offset }) => {
-      const { apps } = await steam.searchStore(query);
+    withErrorHandling(async ({ query, limit, offset, country_code, language }) => {
+      const { apps } = await steam.searchStore(query, country_code.toLowerCase(), language);
       const { page, returned, has_more } = paginate(apps, offset, limit);
       return jsonResult({
         query,
@@ -1144,6 +1157,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       inputSchema: {
         max_trades: z
           .number()
+          .int()
           .min(1)
           .max(100)
           .optional()
@@ -1224,14 +1238,29 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         };
       }
 
-      const { offer } = result;
+      const { offer, descriptions } = result;
+      const describeItems = (items: unknown[] | undefined) =>
+        (items ?? []).map((item) => {
+          const it = item as { classid?: string; instanceid?: string };
+          if (it.classid === undefined) return item;
+          const match =
+            descriptions.find((d) => String(d.classid) === String(it.classid) && String(d.instanceid) === String(it.instanceid)) ??
+            descriptions.find((d) => String(d.classid) === String(it.classid));
+          if (!match) return item;
+          return {
+            ...(item as object),
+            ...(match.name !== undefined ? { name: match.name } : {}),
+            ...(match.market_hash_name !== undefined ? { market_hash_name: match.market_hash_name } : {}),
+          };
+        });
       return jsonResult({
         offer_id: offer.tradeofferid,
         partner_account_id: offer.accountid_other,
+        partner_steam_id: accountIdToSteamId(offer.accountid_other),
         message: offer.message || "(no message)",
         state: TRADE_OFFER_STATES[offer.trade_offer_state] || "Unknown",
-        items_to_give: offer.items_to_give ?? [],
-        items_to_receive: offer.items_to_receive ?? [],
+        items_to_give: describeItems(offer.items_to_give),
+        items_to_receive: describeItems(offer.items_to_receive),
         is_our_offer: offer.is_our_offer,
         created: new Date(offer.time_created * 1000).toISOString(),
         updated: new Date(offer.time_updated * 1000).toISOString(),

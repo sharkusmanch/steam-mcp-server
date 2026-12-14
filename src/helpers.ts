@@ -145,6 +145,13 @@ export const languageSchema = z
   .default("english")
   .describe("Steam language name for localized text (default english)");
 
+export const countryCodeSchema = z
+  .string()
+  .regex(/^[A-Za-z]{2}$/, "Must be a two-letter country code, e.g. US")
+  .optional()
+  .default("US")
+  .describe("Two-letter country code for regional data (default US)");
+
 // Helper to convert persona state to readable string
 export function getPersonaState(state: number): string {
   const states: Record<number, string> = {

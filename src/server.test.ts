@@ -328,6 +328,7 @@ describe("get_owned_games", () => {
       expect(res.json).toEqual({
         offer_id: "99",
         partner_account_id: 1234,
+        partner_steam_id: "76561197960266962",
         message: "hi",
         state: "Active",
         items_to_give: [{ assetid: "1" }],
@@ -364,6 +365,133 @@ describe("get_owned_games", () => {
       const res = await t.callTool("get_trade_offers", { include_partner_names: false });
       expect(res.json.truncated).toBe(false);
       expect(res.json.note).toBeUndefined();
+    });
+  });
+});
+
+describe("task 9 tool parameter and output fixes", () => {
+  let close: (() => Promise<void>) | undefined;
+  afterEach(async () => {
+    await close?.();
+    close = undefined;
+  });
+
+  it.each([
+    ["get_game_details", {}],
+    ["get_game_stats", {}],
+    ["get_global_achievement_percentages", {}],
+    ["is_playing_shared_game", {}],
+  ])("rejects non-integer and non-positive app_id for %s", async (tool, extra) => {
+    const t = await connectTestClient({});
+    close = t.close;
+    expect((await t.callTool(tool, { ...extra, app_id: 1.5 })).isError).toBe(true);
+    expect((await t.callTool(tool, { ...extra, app_id: 0 })).isError).toBe(true);
+  });
+
+  it("rejects fractional max_trades", async () => {
+    const getTradeHistory = vi.fn();
+    const t = await connectTestClient({ getTradeHistory });
+    close = t.close;
+    expect((await t.callTool("get_trade_history", { max_trades: 2.5 })).isError).toBe(true);
+    expect(getTradeHistory).not.toHaveBeenCalled();
+  });
+
+  describe("get_inventory page size", () => {
+    const inv = { assets: [], descriptions: [], total_inventory_count: 0 };
+    const run = async (args: Record<string, unknown>) => {
+      const getInventory = vi.fn(async (..._a: unknown[]) => inv);
+      const t = await connectTestClient({ getInventory });
+      close = t.close;
+      await t.callTool("get_inventory", { steam_id: "76561198000000000", app_id: 730, ...args });
+      return getInventory.mock.calls[0][3];
+    };
+    it("defaults to 50", async () => expect(await run({})).toBe(50));
+    it("honours the deprecated count alias", async () => expect(await run({ count: 7 })).toBe(7));
+    it("prefers limit over count", async () => expect(await run({ limit: 3, count: 7 })).toBe(3));
+  });
+
+  it("adds partner_steam_id and item names to get_trade_offer", async () => {
+    const offer = {
+      tradeofferid: "99",
+      accountid_other: 1234,
+      message: "",
+      trade_offer_state: 2,
+      items_to_give: [
+        { assetid: "1", classid: "10", instanceid: "0" },
+        { assetid: "2", classid: "20", instanceid: "5" },
+        { assetid: "3", classid: "30", instanceid: "0" },
+      ],
+      items_to_receive: [{ assetid: "4", classid: "10", instanceid: "9" }],
+      is_our_offer: false,
+      time_created: 1700000000,
+      time_updated: 1700000000,
+      expiration_time: 1700000000,
+    };
+    const descriptions = [
+      { appid: 730, classid: "10", instanceid: "0", name: "Case", market_hash_name: "Case MHN" },
+      { appid: 730, classid: "20", instanceid: "0", name: "Knife", market_hash_name: "Knife MHN" },
+    ];
+    const t = await connectTestClient({ getTradeOffer: async () => ({ offer, descriptions }) });
+    close = t.close;
+    const { json } = await t.callTool("get_trade_offer", { trade_offer_id: "99" });
+    expect(json.partner_account_id).toBe(1234);
+    expect(json.partner_steam_id).toBe("76561197960266962");
+    expect(json.items_to_give[0]).toMatchObject({ name: "Case", market_hash_name: "Case MHN" });
+    // classid-only fallback
+    expect(json.items_to_give[1]).toMatchObject({ name: "Knife", market_hash_name: "Knife MHN" });
+    // no description: unchanged
+    expect(json.items_to_give[2]).toEqual({ assetid: "3", classid: "30", instanceid: "0" });
+    expect(json.items_to_receive[0]).toMatchObject({ name: "Case" });
+  });
+
+  describe("get_global_game_stats dates", () => {
+    it("converts dates to unix seconds", async () => {
+      const getGlobalStatsForGame = vi.fn(async () => []);
+      const t = await connectTestClient({ getGlobalStatsForGame });
+      close = t.close;
+      const res = await t.callTool("get_global_game_stats", {
+        app_id: 730,
+        stat_names: ["a"],
+        start_date: "2024-01-01",
+        end_date: "2024-01-02",
+      });
+      expect(res.isError).toBe(false);
+      expect(getGlobalStatsForGame).toHaveBeenCalledWith(730, ["a"], 1704067200, 1704153600);
+    });
+    it("omits dates when not given", async () => {
+      const getGlobalStatsForGame = vi.fn(async () => []);
+      const t = await connectTestClient({ getGlobalStatsForGame });
+      close = t.close;
+      await t.callTool("get_global_game_stats", { app_id: 730, stat_names: ["a"] });
+      expect(getGlobalStatsForGame).toHaveBeenCalledWith(730, ["a"], undefined, undefined);
+    });
+    it("rejects malformed dates", async () => {
+      const t = await connectTestClient({ getGlobalStatsForGame: vi.fn() });
+      close = t.close;
+      const res = await t.callTool("get_global_game_stats", { app_id: 730, stat_names: ["a"], start_date: "yesterday" });
+      expect(res.isError).toBe(true);
+    });
+  });
+
+  describe("search_apps locale", () => {
+    it("passes lower-cased cc and language", async () => {
+      const searchStore = vi.fn(async () => ({ apps: [] }));
+      const t = await connectTestClient({ searchStore });
+      close = t.close;
+      await t.callTool("search_apps", { query: "x", country_code: "GB", language: "french" });
+      expect(searchStore).toHaveBeenCalledWith("x", "gb", "french");
+    });
+    it("defaults to us / english", async () => {
+      const searchStore = vi.fn(async () => ({ apps: [] }));
+      const t = await connectTestClient({ searchStore });
+      close = t.close;
+      await t.callTool("search_apps", { query: "x" });
+      expect(searchStore).toHaveBeenCalledWith("x", "us", "english");
+    });
+    it("rejects an invalid country code", async () => {
+      const t = await connectTestClient({ searchStore: vi.fn() });
+      close = t.close;
+      expect((await t.callTool("search_apps", { query: "x", country_code: "USA" })).isError).toBe(true);
     });
   });
 });
