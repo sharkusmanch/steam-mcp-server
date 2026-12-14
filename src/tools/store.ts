@@ -111,7 +111,11 @@ export function registerStoreTools(server: McpServer, steam: SteamClient): void 
       title: "Get Top Games",
       description: "Steam charts: most played games (daily peak) or current concurrent players.",
       inputSchema: {
-        chart: z.enum(["most_played", "concurrent"]).optional().default("most_played"),
+        chart: z
+          .enum(["most_played", "concurrent"])
+          .optional()
+          .default("most_played")
+          .describe("most_played = daily peak ranking; concurrent = players in game right now"),
         limit: limitSchema(25, 100),
       },
       annotations: READ_ONLY_ANNOTATIONS,
@@ -122,7 +126,7 @@ export function registerStoreTools(server: McpServer, steam: SteamClient): void 
           ? await steam.getGamesByConcurrentPlayers().then((r) => ({ updated: r.last_update, ranks: r.ranks }))
           : await steam.getMostPlayedGames().then((r) => ({ updated: r.rollup_date, ranks: r.ranks }));
       const top = ranks.slice(0, limit);
-      const names = top.length > 0 ? await steam.getAppNames(top.map((r) => r.appid)) : new Map<number, string>();
+      const names = top.length > 0 ? await steam.tryGetAppNames(top.map((r) => r.appid)) : new Map<number, string>();
       const games = top.map((r) => ({
         rank: r.rank,
         app_id: r.appid,
@@ -164,7 +168,7 @@ export function registerStoreTools(server: McpServer, steam: SteamClient): void 
     "get_featured_store_items",
     {
       title: "Get Featured Store Items",
-      description: "Current store specials, top sellers, new releases and coming soon.",
+      description: "Current store specials, top sellers, new releases and coming soon. Results are always in English (no language parameter).",
       inputSchema: {
         category: z.enum(FEATURED_KEYS).optional().describe("Only this category (default all four)"),
         country_code: countryCodeSchema,

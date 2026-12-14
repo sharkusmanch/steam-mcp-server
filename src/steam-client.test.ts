@@ -9,6 +9,7 @@ import {
   UpstreamError,
   BadRequestError,
 } from "./steam-client.js";
+import { sanitizeErrorMessage } from "./helpers.js";
 
 const fixture = (name: string) =>
   JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8"));
@@ -163,6 +164,41 @@ describe("SteamClient", () => {
       expect(result).toHaveLength(1);
       expect(result[0].appid).toBe(440);
       expect(result[0].name).toBe("Team Fortress 2");
+    });
+  });
+
+  describe("name lookup failure", () => {
+    const namesDown = () => ({ ok: false, status: 400 });
+
+    it("getWishlist returns items without names when GetApps fails", async () => {
+      mockFetch
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ response: { items: [{ appid: 440, priority: 1, date_added: 1 }] } }),
+        })
+        .mockResolvedValueOnce(namesDown());
+      const result = await client.getWishlist("76561198000000000", true);
+      expect(result).toHaveLength(1);
+      expect(result[0].name).toBeUndefined();
+    });
+
+    it("getBadges returns badges without names when GetApps fails", async () => {
+      mockFetch
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            response: { badges: [{ badgeid: 1, level: 1, completion_time: 1, xp: 1, scarcity: 1, appid: 440 }] },
+          }),
+        })
+        .mockResolvedValueOnce(namesDown());
+      const result = await client.getBadges("76561198000000000", true);
+      expect(result.badges).toHaveLength(1);
+      expect(result.badges[0].game_name).toBeUndefined();
+    });
+
+    it("tryGetAppNames returns an empty map when GetApps fails", async () => {
+      mockFetch.mockResolvedValueOnce(namesDown());
+      expect((await client.tryGetAppNames([440])).size).toBe(0);
     });
   });
 
@@ -1234,6 +1270,22 @@ describe("SteamClient", () => {
       await vi.advanceTimersByTimeAsync(3000);
       expect(await p).toBe(5);
       expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("throws a status-less UpstreamError after three network TypeErrors", async () => {
+      mockFetch.mockRejectedValue(new TypeError("fetch failed"));
+
+      const p = client.getSteamLevel(STEAMID);
+      const settled = p.then(
+        () => null,
+        (e: unknown) => e
+      );
+      await vi.advanceTimersByTimeAsync(3000);
+      const err = await settled;
+      expect(err).toBeInstanceOf(UpstreamError);
+      expect((err as UpstreamError).status).toBeUndefined();
+      expect(sanitizeErrorMessage(err)).toBe("Steam API temporarily unavailable. Please try again later");
+      expect(mockFetch).toHaveBeenCalledTimes(3);
     });
 
     it("throws UpstreamError(503) after three consecutive 503s", async () => {

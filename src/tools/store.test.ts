@@ -106,8 +106,8 @@ describe("store and chart tools", () => {
   describe("get_top_games", () => {
     const getMostPlayedGames = vi.fn(async () => fixture("charts-most-played"));
     const getGamesByConcurrentPlayers = vi.fn(async () => fixture("charts-concurrent"));
-    const getAppNames = vi.fn(async (ids: number[]) => new Map(ids.map((id) => [id, `App ${id}`])));
-    const fake = { getMostPlayedGames, getGamesByConcurrentPlayers, getAppNames };
+    const tryGetAppNames = vi.fn(async (ids: number[]) => new Map(ids.map((id) => [id, `App ${id}`])));
+    const fake = { getMostPlayedGames, getGamesByConcurrentPlayers, tryGetAppNames };
 
     it("defaults to most played", async () => {
       const t = await connect(fake);
@@ -135,12 +135,19 @@ describe("store and chart tools", () => {
       expect(r.json.games[0]).not.toHaveProperty("last_week_rank");
     });
 
+    it("returns null names when the name lookup yields nothing", async () => {
+      const t = await connect({ ...fake, tryGetAppNames: async () => new Map() });
+      const r = await t.callTool("get_top_games", { limit: 2 });
+      expect(r.isError).toBe(false);
+      expect(r.json.games.map((g: { name: string | null }) => g.name)).toEqual([null, null]);
+    });
+
     it("applies the limit and only resolves names for returned rows", async () => {
-      getAppNames.mockClear();
+      tryGetAppNames.mockClear();
       const t = await connect(fake);
       const r = await t.callTool("get_top_games", { limit: 2 });
       expect(r.json.returned).toBe(2);
-      expect(getAppNames).toHaveBeenCalledWith([730, 578080]);
+      expect(tryGetAppNames).toHaveBeenCalledWith([730, 578080]);
       expect((await t.callTool("get_top_games", { limit: 101 })).isError).toBe(true);
     });
   });
@@ -187,7 +194,7 @@ describe("store and chart tools", () => {
     it("returns null updated when the chart has no timestamp", async () => {
       const t = await connect({
         getMostPlayedGames: async () => ({ ranks: [] }),
-        getAppNames: async () => new Map(),
+        tryGetAppNames: async () => new Map(),
       });
       const r = await t.callTool("get_top_games");
       expect(r.json).toMatchObject({ updated: null, returned: 0 });

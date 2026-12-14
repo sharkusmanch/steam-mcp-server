@@ -10,7 +10,7 @@ const MAX_BACKOFF_MS = 2000;
 const MAX_RETRY_AFTER_MS = 5000;
 
 // Typed errors. Messages are kept short and free of URLs/paths so that
-// sanitizeErrorMessage() (in index.ts) does not collapse them to a generic string.
+// sanitizeErrorMessage() (in helpers.ts) does not collapse them to a generic string.
 export class TimeoutError extends Error {
   constructor(message = "Request timed out") {
     super(message);
@@ -265,7 +265,7 @@ export interface NewsItem {
 export interface GameSchema {
   gameName: string;
   gameVersion: string;
-  availableGameStats: {
+  availableGameStats?: {
     achievements?: Array<{
       name: string;
       defaultvalue: number;
@@ -626,8 +626,23 @@ export class SteamClient {
           await sleep(backoffMs(attempt));
           continue;
         }
+        // Retries exhausted on a network failure: surface a typed, status-less
+        // upstream error so scans count it as a failed check.
+        if (err instanceof TypeError) {
+          throw new UpstreamError(undefined, "Network error reaching Steam");
+        }
         throw err;
       }
+    }
+  }
+
+  // Name lookups are decoration: if ICommunityService/GetApps fails, carry on
+  // without names rather than failing the whole tool.
+  async tryGetAppNames(appIds: number[]): Promise<Map<number, string>> {
+    try {
+      return await this.getAppNames(appIds);
+    } catch {
+      return new Map();
     }
   }
 
@@ -861,7 +876,7 @@ export class SteamClient {
       // Get unique app IDs from badges that have them
       const appIds = [...new Set(result.badges.filter((b) => b.appid).map((b) => b.appid!))] ;
       if (appIds.length > 0) {
-        const nameMap = await this.getAppNames(appIds);
+        const nameMap = await this.tryGetAppNames(appIds);
         result.badges = result.badges.map((badge) => ({
           ...badge,
           game_name: badge.appid ? nameMap.get(badge.appid) : undefined,
@@ -1225,7 +1240,7 @@ export class SteamClient {
 
     if (includeNames && items.length > 0) {
       const appIds = items.map((item) => item.appid);
-      const nameMap = await this.getAppNames(appIds);
+      const nameMap = await this.tryGetAppNames(appIds);
       return items.map((item) => ({
         ...item,
         name: nameMap.get(item.appid),
