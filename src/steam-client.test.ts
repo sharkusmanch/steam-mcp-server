@@ -469,4 +469,557 @@ describe("SteamClient", () => {
       vi.useRealTimers();
     });
   });
+
+  // === Endpoint coverage: URL, query params, unwrapping and fallbacks ===
+
+  const STEAMID = "76561198000000000";
+
+  function respondWith(body: unknown) {
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => body });
+  }
+
+  function lastUrl(): URL {
+    return new URL(mockFetch.mock.calls.at(-1)![0] as string);
+  }
+
+  function expectApiCall(path: string): URL {
+    const url = lastUrl();
+    expect(url.origin).toBe("https://api.steampowered.com");
+    expect(url.pathname).toBe(path);
+    expect(url.searchParams.get("key")).toBe("test_api_key");
+    expect(url.searchParams.get("format")).toBe("json");
+    return url;
+  }
+
+  describe("resolveVanityUrl", () => {
+    it("returns the steamid on success", async () => {
+      respondWith({ response: { success: 1, steamid: STEAMID } });
+      expect(await client.resolveVanityUrl("gaben")).toBe(STEAMID);
+      expect(expectApiCall("/ISteamUser/ResolveVanityURL/v1/").searchParams.get("vanityurl")).toBe(
+        "gaben"
+      );
+    });
+
+    it("returns null when no match (success !== 1)", async () => {
+      respondWith({ response: { success: 42, message: "No match" } });
+      expect(await client.resolveVanityUrl("nobody")).toBeNull();
+    });
+
+    it("returns null when success is 1 but steamid is missing", async () => {
+      respondWith({ response: { success: 1 } });
+      expect(await client.resolveVanityUrl("odd")).toBeNull();
+    });
+  });
+
+  describe("getOwnedGames", () => {
+    it("sends steamid and the include flags and unwraps games", async () => {
+      respondWith({ response: { game_count: 1, games: [{ appid: 440, playtime_forever: 5 }] } });
+      const games = await client.getOwnedGames(STEAMID);
+      expect(games).toEqual([{ appid: 440, playtime_forever: 5 }]);
+      const url = expectApiCall("/IPlayerService/GetOwnedGames/v1/");
+      expect(url.searchParams.get("steamid")).toBe(STEAMID);
+      expect(url.searchParams.get("include_appinfo")).toBe("true");
+      expect(url.searchParams.get("include_played_free_games")).toBe("true");
+    });
+
+    it("passes through false flags", async () => {
+      respondWith({ response: { game_count: 0 } });
+      await client.getOwnedGames(STEAMID, false, false);
+      const url = lastUrl();
+      expect(url.searchParams.get("include_appinfo")).toBe("false");
+      expect(url.searchParams.get("include_played_free_games")).toBe("false");
+    });
+
+    it("returns [] when games is missing", async () => {
+      respondWith({ response: {} });
+      expect(await client.getOwnedGames(STEAMID)).toEqual([]);
+    });
+  });
+
+  describe("getRecentlyPlayedGames", () => {
+    it("sends count (default 10) and unwraps games", async () => {
+      respondWith({ response: { total_count: 1, games: [{ appid: 440 }] } });
+      expect(await client.getRecentlyPlayedGames(STEAMID)).toEqual([{ appid: 440 }]);
+      const url = expectApiCall("/IPlayerService/GetRecentlyPlayedGames/v1/");
+      expect(url.searchParams.get("steamid")).toBe(STEAMID);
+      expect(url.searchParams.get("count")).toBe("10");
+    });
+
+    it("sends an explicit count and falls back to []", async () => {
+      respondWith({ response: { total_count: 0 } });
+      expect(await client.getRecentlyPlayedGames(STEAMID, 3)).toEqual([]);
+      expect(lastUrl().searchParams.get("count")).toBe("3");
+    });
+  });
+
+  describe("getSteamLevel", () => {
+    it("returns player_level", async () => {
+      respondWith({ response: { player_level: 27 } });
+      expect(await client.getSteamLevel(STEAMID)).toBe(27);
+      const url = expectApiCall("/IPlayerService/GetSteamLevel/v1/");
+      expect(url.searchParams.get("steamid")).toBe(STEAMID);
+    });
+  });
+
+  describe("getPlayerAchievements", () => {
+    it("sends steamid/appid and unwraps playerstats", async () => {
+      const stats = { steamID: STEAMID, gameName: "TF2", achievements: [], success: true };
+      respondWith({ playerstats: stats });
+      expect(await client.getPlayerAchievements(STEAMID, 440)).toEqual(stats);
+      const url = expectApiCall("/ISteamUserStats/GetPlayerAchievements/v1/");
+      expect(url.searchParams.get("steamid")).toBe(STEAMID);
+      expect(url.searchParams.get("appid")).toBe("440");
+    });
+  });
+
+  describe("getUserStatsForGame", () => {
+    it("uses v2, sends steamid/appid and unwraps playerstats", async () => {
+      const stats = { steamID: STEAMID, gameName: "TF2", stats: [{ name: "k", value: 1 }] };
+      respondWith({ playerstats: stats });
+      expect(await client.getUserStatsForGame(STEAMID, 440)).toEqual(stats);
+      const url = expectApiCall("/ISteamUserStats/GetUserStatsForGame/v2/");
+      expect(url.searchParams.get("steamid")).toBe(STEAMID);
+      expect(url.searchParams.get("appid")).toBe("440");
+    });
+  });
+
+  describe("getGlobalAchievementPercentages", () => {
+    it("sends gameid and unwraps achievements", async () => {
+      respondWith({ achievementpercentages: { achievements: [{ name: "A", percent: 12.5 }] } });
+      expect(await client.getGlobalAchievementPercentages(440)).toEqual([
+        { name: "A", percent: 12.5 },
+      ]);
+      const url = expectApiCall("/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/");
+      expect(url.searchParams.get("gameid")).toBe("440");
+    });
+
+    it("returns [] when the payload is missing", async () => {
+      respondWith({});
+      expect(await client.getGlobalAchievementPercentages(440)).toEqual([]);
+    });
+  });
+
+  describe("getAppDetails", () => {
+    it("requests the store appdetails endpoint (no key) and returns data", async () => {
+      respondWith({ "440": { success: true, data: { name: "Team Fortress 2" } } });
+      expect(await client.getAppDetails(440)).toEqual({ name: "Team Fortress 2" });
+      const url = lastUrl();
+      expect(url.origin).toBe("https://store.steampowered.com");
+      expect(url.pathname).toBe("/api/appdetails");
+      expect(url.searchParams.get("appids")).toBe("440");
+      expect(url.searchParams.has("key")).toBe(false);
+    });
+
+    it("returns null when success is false", async () => {
+      respondWith({ "440": { success: false } });
+      expect(await client.getAppDetails(440)).toBeNull();
+    });
+
+    it("returns null when the app id is absent", async () => {
+      respondWith({});
+      expect(await client.getAppDetails(440)).toBeNull();
+    });
+  });
+
+  describe.each([
+    ["getTF2Items", "IEconItems_440"],
+    ["getCSGOItems", "IEconItems_730"],
+    ["getDota2Items", "IEconItems_570"],
+  ] as const)("%s", (method, iface) => {
+    it("calls GetPlayerItems and unwraps result.items", async () => {
+      respondWith({ result: { status: 1, items: [{ id: "1", defindex: 5 }] } });
+      expect(await client[method](STEAMID)).toEqual([{ id: "1", defindex: 5 }]);
+      const url = expectApiCall(`/${iface}/GetPlayerItems/v1/`);
+      expect(url.searchParams.get("steamid")).toBe(STEAMID);
+    });
+
+    it("returns [] when items are missing", async () => {
+      respondWith({ result: { status: 15 } });
+      expect(await client[method](STEAMID)).toEqual([]);
+    });
+
+    it("returns [] when result is missing", async () => {
+      respondWith({});
+      expect(await client[method](STEAMID)).toEqual([]);
+    });
+  });
+
+  describe("getPlayerBans", () => {
+    it("joins steamids with commas and unwraps players", async () => {
+      respondWith({ players: [{ SteamId: STEAMID, VACBanned: false }] });
+      const bans = await client.getPlayerBans([STEAMID, "76561198000000001"]);
+      expect(bans).toHaveLength(1);
+      const url = expectApiCall("/ISteamUser/GetPlayerBans/v1/");
+      expect(url.searchParams.get("steamids")).toBe(`${STEAMID},76561198000000001`);
+    });
+
+    it("returns [] when players is missing", async () => {
+      respondWith({});
+      expect(await client.getPlayerBans([STEAMID])).toEqual([]);
+    });
+  });
+
+  describe("getNewsForApp", () => {
+    it("sends appid/count/maxlength defaults and unwraps newsitems", async () => {
+      respondWith({ appnews: { appid: 440, newsitems: [{ gid: "1", title: "T" }] } });
+      expect(await client.getNewsForApp(440)).toEqual([{ gid: "1", title: "T" }]);
+      const url = expectApiCall("/ISteamNews/GetNewsForApp/v2/");
+      expect(url.searchParams.get("appid")).toBe("440");
+      expect(url.searchParams.get("count")).toBe("10");
+      expect(url.searchParams.get("maxlength")).toBe("500");
+    });
+
+    it("sends explicit count/maxlength and falls back to []", async () => {
+      respondWith({});
+      expect(await client.getNewsForApp(440, 2, 100)).toEqual([]);
+      const url = lastUrl();
+      expect(url.searchParams.get("count")).toBe("2");
+      expect(url.searchParams.get("maxlength")).toBe("100");
+    });
+  });
+
+  describe("getNumberOfCurrentPlayers", () => {
+    it("returns player_count", async () => {
+      respondWith({ response: { player_count: 12345, result: 1 } });
+      expect(await client.getNumberOfCurrentPlayers(440)).toBe(12345);
+      const url = expectApiCall("/ISteamUserStats/GetNumberOfCurrentPlayers/v1/");
+      expect(url.searchParams.get("appid")).toBe("440");
+    });
+  });
+
+  describe("getSchemaForGame", () => {
+    it("uses v2 and unwraps game", async () => {
+      const game = { gameName: "TF2", gameVersion: "1", availableGameStats: {} };
+      respondWith({ game });
+      expect(await client.getSchemaForGame(440)).toEqual(game);
+      const url = expectApiCall("/ISteamUserStats/GetSchemaForGame/v2/");
+      expect(url.searchParams.get("appid")).toBe("440");
+    });
+
+    it("returns null when game is missing", async () => {
+      respondWith({});
+      expect(await client.getSchemaForGame(440)).toBeNull();
+    });
+  });
+
+  describe("getUserGroupList", () => {
+    it("unwraps groups", async () => {
+      respondWith({ response: { success: true, groups: [{ gid: "1" }] } });
+      expect(await client.getUserGroupList(STEAMID)).toEqual([{ gid: "1" }]);
+      const url = expectApiCall("/ISteamUser/GetUserGroupList/v1/");
+      expect(url.searchParams.get("steamid")).toBe(STEAMID);
+    });
+
+    it("returns [] when groups are missing", async () => {
+      respondWith({ response: { success: true } });
+      expect(await client.getUserGroupList(STEAMID)).toEqual([]);
+    });
+  });
+
+  describe("getCommunityBadgeProgress", () => {
+    it("omits badgeid when not given", async () => {
+      respondWith({ response: { quests: [{ questid: 1, completed: true }] } });
+      expect(await client.getCommunityBadgeProgress(STEAMID)).toEqual([
+        { questid: 1, completed: true },
+      ]);
+      const url = expectApiCall("/IPlayerService/GetCommunityBadgeProgress/v1/");
+      expect(url.searchParams.get("steamid")).toBe(STEAMID);
+      expect(url.searchParams.has("badgeid")).toBe(false);
+    });
+
+    it("sends badgeid when given (including 0)", async () => {
+      respondWith({ response: {} });
+      expect(await client.getCommunityBadgeProgress(STEAMID, 2)).toEqual([]);
+      expect(lastUrl().searchParams.get("badgeid")).toBe("2");
+
+      respondWith({ response: {} });
+      await client.getCommunityBadgeProgress(STEAMID, 0);
+      expect(lastUrl().searchParams.get("badgeid")).toBe("0");
+    });
+  });
+
+  describe("isPlayingSharedGame", () => {
+    it("returns the response when a lender is present", async () => {
+      respondWith({ response: { lender_steamid: "76561198000000009" } });
+      expect(await client.isPlayingSharedGame(STEAMID, 440)).toEqual({
+        lender_steamid: "76561198000000009",
+      });
+      const url = expectApiCall("/IPlayerService/IsPlayingSharedGame/v1/");
+      expect(url.searchParams.get("steamid")).toBe(STEAMID);
+      expect(url.searchParams.get("appid_playing")).toBe("440");
+    });
+
+    it("returns null when the lender is absent", async () => {
+      respondWith({ response: {} });
+      expect(await client.isPlayingSharedGame(STEAMID, 440)).toBeNull();
+    });
+
+    it("returns null when lender_steamid is an empty string", async () => {
+      respondWith({ response: { lender_steamid: "" } });
+      expect(await client.isPlayingSharedGame(STEAMID, 440)).toBeNull();
+    });
+  });
+
+  describe("getGlobalStatsForGame", () => {
+    it("sends indexed name[i] params, count and no dates by default", async () => {
+      respondWith({ response: { globalstats: { a: { total: "10" }, b: { total: "20" } } } });
+      const stats = await client.getGlobalStatsForGame(440, ["a", "b"]);
+      expect(stats).toEqual([
+        { name: "a", total: "10" },
+        { name: "b", total: "20" },
+      ]);
+      const url = expectApiCall("/ISteamUserStats/GetGlobalStatsForGame/v1/");
+      expect(url.searchParams.get("appid")).toBe("440");
+      expect(url.searchParams.get("count")).toBe("2");
+      expect(url.searchParams.get("name[0]")).toBe("a");
+      expect(url.searchParams.get("name[1]")).toBe("b");
+      expect(url.searchParams.has("startdate")).toBe(false);
+      expect(url.searchParams.has("enddate")).toBe(false);
+    });
+
+    it("sends startdate and enddate when given", async () => {
+      respondWith({ response: { globalstats: {} } });
+      await client.getGlobalStatsForGame(440, ["a"], 1700000000, 1700086400);
+      const url = lastUrl();
+      expect(url.searchParams.get("startdate")).toBe("1700000000");
+      expect(url.searchParams.get("enddate")).toBe("1700086400");
+    });
+
+    it("returns [] when globalstats is missing", async () => {
+      respondWith({ response: {} });
+      expect(await client.getGlobalStatsForGame(440, ["a"])).toEqual([]);
+    });
+  });
+
+  describe("getServersAtAddress", () => {
+    it("sends addr and unwraps servers", async () => {
+      respondWith({ response: { success: true, servers: [{ addr: "1.2.3.4:27015" }] } });
+      expect(await client.getServersAtAddress("1.2.3.4")).toEqual([{ addr: "1.2.3.4:27015" }]);
+      const url = expectApiCall("/ISteamApps/GetServersAtAddress/v1/");
+      expect(url.searchParams.get("addr")).toBe("1.2.3.4");
+    });
+
+    it("returns [] when servers are missing", async () => {
+      respondWith({ response: { success: true } });
+      expect(await client.getServersAtAddress("1.2.3.4")).toEqual([]);
+    });
+  });
+
+  describe("upToDateCheck", () => {
+    it("sends appid/version and returns the response", async () => {
+      respondWith({ response: { up_to_date: false, version_is_listable: true, required_version: 9 } });
+      expect(await client.upToDateCheck(440, 5)).toEqual({
+        up_to_date: false,
+        version_is_listable: true,
+        required_version: 9,
+      });
+      const url = expectApiCall("/ISteamApps/UpToDateCheck/v1/");
+      expect(url.searchParams.get("appid")).toBe("440");
+      expect(url.searchParams.get("version")).toBe("5");
+    });
+  });
+
+  describe("getWishlistItemCount", () => {
+    it("returns the count", async () => {
+      respondWith({ response: { count: 999 } });
+      expect(await client.getWishlistItemCount(440)).toBe(999);
+      const url = expectApiCall("/IWishlistService/GetWishlistItemCount/v1/");
+      expect(url.searchParams.get("appid")).toBe("440");
+    });
+
+    it("falls back to 0 when count is missing", async () => {
+      respondWith({});
+      expect(await client.getWishlistItemCount(440)).toBe(0);
+    });
+  });
+
+  describe("getTradeOffers", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("sends flag defaults and a time_historical_cutoff of now", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2024-01-01T00:00:00Z"));
+      respondWith({ response: { trade_offers_sent: [], next_cursor: 7 } });
+      expect(await client.getTradeOffers()).toEqual({ trade_offers_sent: [], next_cursor: 7 });
+      const url = expectApiCall("/IEconService/GetTradeOffers/v1/");
+      expect(url.searchParams.get("get_sent_offers")).toBe("true");
+      expect(url.searchParams.get("get_received_offers")).toBe("true");
+      expect(url.searchParams.get("active_only")).toBe("true");
+      expect(url.searchParams.get("get_descriptions")).toBe("true");
+      expect(url.searchParams.get("time_historical_cutoff")).toBe("1704067200");
+    });
+
+    it("passes through explicit flags", async () => {
+      respondWith({ response: {} });
+      await client.getTradeOffers(false, true, false);
+      const url = lastUrl();
+      expect(url.searchParams.get("get_sent_offers")).toBe("false");
+      expect(url.searchParams.get("get_received_offers")).toBe("true");
+      expect(url.searchParams.get("active_only")).toBe("false");
+    });
+
+    it("falls back to {} when response is missing", async () => {
+      respondWith({});
+      expect(await client.getTradeOffers()).toEqual({});
+    });
+  });
+
+  describe("getTradeOffersSummary", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("sends time_last_visit 24h ago and returns the response", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2024-01-02T00:00:00Z"));
+      const summary = { pending_received_count: 3 };
+      respondWith({ response: summary });
+      expect(await client.getTradeOffersSummary()).toEqual(summary);
+      const url = expectApiCall("/IEconService/GetTradeOffersSummary/v1/");
+      expect(url.searchParams.get("time_last_visit")).toBe(String(1704153600 - 86400));
+    });
+
+    it("falls back to an all-zero summary when response is missing", async () => {
+      respondWith({});
+      expect(await client.getTradeOffersSummary()).toEqual({
+        pending_received_count: 0,
+        new_received_count: 0,
+        updated_received_count: 0,
+        historical_received_count: 0,
+        pending_sent_count: 0,
+        newly_accepted_sent_count: 0,
+        historical_sent_count: 0,
+        escrow_received_count: 0,
+        escrow_sent_count: 0,
+      });
+    });
+  });
+
+  describe("getTradeHistory", () => {
+    it("sends defaults and returns the response", async () => {
+      const history = { trades: [{ tradeid: "1" }], more: true, total_trades: 50 };
+      respondWith({ response: history });
+      expect(await client.getTradeHistory()).toEqual(history);
+      const url = expectApiCall("/IEconService/GetTradeHistory/v1/");
+      expect(url.searchParams.get("max_trades")).toBe("30");
+      expect(url.searchParams.get("get_descriptions")).toBe("true");
+      expect(url.searchParams.get("include_failed")).toBe("false");
+      expect(url.searchParams.get("include_total")).toBe("true");
+    });
+
+    it("passes through explicit args", async () => {
+      respondWith({ response: { trades: [], more: false } });
+      await client.getTradeHistory(5, true, false);
+      const url = lastUrl();
+      expect(url.searchParams.get("max_trades")).toBe("5");
+      expect(url.searchParams.get("include_failed")).toBe("true");
+      expect(url.searchParams.get("include_total")).toBe("false");
+    });
+
+    it("falls back to an empty history when response is missing", async () => {
+      respondWith({});
+      expect(await client.getTradeHistory()).toEqual({ trades: [], more: false });
+    });
+  });
+
+  describe("getTradeOffer", () => {
+    it("returns the offer when found", async () => {
+      respondWith({ response: { offer: { tradeofferid: "99" } } });
+      expect(await client.getTradeOffer("99")).toEqual({ tradeofferid: "99" });
+      const url = expectApiCall("/IEconService/GetTradeOffer/v1/");
+      expect(url.searchParams.get("tradeofferid")).toBe("99");
+    });
+
+    it("returns null when no offer is present", async () => {
+      respondWith({ response: {} });
+      expect(await client.getTradeOffer("99")).toBeNull();
+    });
+  });
+
+  describe("retry branches (fake timers)", () => {
+    const okBody = { response: { player_level: 5 } };
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function tooMany(retryAfter: string) {
+      return {
+        ok: false,
+        status: 429,
+        headers: { get: (name: string) => (name === "retry-after" ? retryAfter : null) },
+      };
+    }
+
+    it("waits Retry-After seconds on a 429 before retrying", async () => {
+      mockFetch
+        .mockResolvedValueOnce(tooMany("2"))
+        .mockResolvedValueOnce({ ok: true, json: async () => okBody });
+
+      const p = client.getSteamLevel(STEAMID);
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(await p).toBe(5);
+    });
+
+    it("caps Retry-After at 5000 ms", async () => {
+      mockFetch
+        .mockResolvedValueOnce(tooMany("60"))
+        .mockResolvedValueOnce({ ok: true, json: async () => okBody });
+
+      const p = client.getSteamLevel(STEAMID);
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(await p).toBe(5);
+    });
+
+    it("retries a thrown network TypeError then succeeds", async () => {
+      mockFetch
+        .mockRejectedValueOnce(new TypeError("fetch failed"))
+        .mockResolvedValueOnce({ ok: true, json: async () => okBody });
+
+      const p = client.getSteamLevel(STEAMID);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(await p).toBe(5);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("throws UpstreamError(503) after three consecutive 503s", async () => {
+      mockFetch.mockResolvedValue({ ok: false, status: 503 });
+
+      const p = client.getSteamLevel(STEAMID);
+      const settled = p.then(
+        () => null,
+        (e: unknown) => e
+      );
+      await vi.advanceTimersByTimeAsync(3000);
+      const err = await settled;
+      expect(err).toBeInstanceOf(UpstreamError);
+      expect((err as UpstreamError).status).toBe(503);
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+    });
+
+    it("throws RateLimitError after three consecutive 429s", async () => {
+      mockFetch.mockResolvedValue({ ok: false, status: 429 });
+
+      const p = client.getSteamLevel(STEAMID);
+      const settled = p.then(
+        () => null,
+        (e: unknown) => e
+      );
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(await settled).toBeInstanceOf(RateLimitError);
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+    });
+  });
 });
