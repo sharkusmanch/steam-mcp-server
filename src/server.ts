@@ -27,7 +27,36 @@ import {
   describeTradeItems,
   iso,
   shapeHistoryTrade,
+  READ_ONLY_ANNOTATIONS,
 } from "./helpers.js";
+
+// The subset of the store appdetails payload used by the summary view.
+interface AppDetailsFields {
+  steam_appid?: number;
+  name?: string;
+  type?: string;
+  is_free?: boolean;
+  short_description?: string;
+  developers?: string[];
+  publishers?: string[];
+  release_date?: { coming_soon?: boolean; date?: string };
+  price_overview?: {
+    currency?: string;
+    initial_formatted?: string;
+    final_formatted?: string;
+    discount_percent?: number;
+  };
+  platforms?: { windows?: boolean; mac?: boolean; linux?: boolean };
+  genres?: Array<{ description?: string } | null>;
+  categories?: Array<{ description?: string } | null>;
+  metacritic?: { score?: number };
+  recommendations?: { total?: number };
+  achievements?: { total?: number };
+  dlc?: unknown[];
+  required_age?: number | string;
+  website?: string | null;
+  header_image?: string;
+}
 
 export interface ServerOptions {
   defaultSteamId?: string;
@@ -50,7 +79,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       inputSchema: {
         steam_id: steamIdSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id }) => {
       const players = await steam.getPlayerSummaries([getSteamId(steam_id)]);
@@ -78,7 +107,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         limit: limitSchema(100),
         offset: offsetSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id, include_info, limit, offset }) => {
       const friends = await steam.getFriendList(getSteamId(steam_id), include_info);
@@ -110,7 +139,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       inputSchema: {
         steam_id: steamIdSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id }) => {
       const level = await steam.getSteamLevel(getSteamId(steam_id));
@@ -132,7 +161,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
           .max(32)
           .describe("The vanity URL part (e.g., 'gaben' from steamcommunity.com/id/gaben)"),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ vanity_url }) => {
       // Security: Validate vanity URL format
@@ -184,7 +213,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
           .default("playtime")
           .describe("Sort order: playtime (desc), name (asc), or recent (by 2-week playtime)"),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id, include_free_games, limit, offset, app_ids, include_unvetted_apps, sort_by }) => {
       const games = await steam.getOwnedGames(getSteamId(steam_id), {
@@ -231,7 +260,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
           .default(10)
           .describe("Maximum number of games to return (default 10, max 50)"),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id, count }) => {
       const games = await steam.getRecentlyPlayedGames(getSteamId(steam_id), count);
@@ -247,15 +276,23 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         "Get information about a Steam game. By default returns a compact summary (name, price, platforms, genres, review scores, etc.); set detail_level to 'full' for the complete store payload including long HTML descriptions and system requirements.",
       inputSchema: {
         app_id: z.number().int().positive().describe("Steam application ID"),
-        country_code: countryCodeSchema,
-        language: languageSchema,
+        country_code: z
+          .string()
+          .regex(/^[A-Za-z]{2}$/, "Must be a two-letter country code, e.g. US")
+          .optional()
+          .describe("Two-letter country code for pricing; omit to let Steam choose by region"),
+        language: z
+          .string()
+          .regex(/^[a-z_]+$/, "Must be a lowercase Steam language name, e.g. english")
+          .optional()
+          .describe("Steam language name for localized text; omit to let Steam choose by region"),
         detail_level: z
           .enum(["summary", "full"])
           .optional()
           .default("summary")
           .describe("summary (default) is compact; full returns the raw store payload"),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ app_id, country_code, language, detail_level }) => {
       const details = await steam.getAppDetails(app_id, { countryCode: country_code, language });
@@ -267,39 +304,41 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
           content: [{ type: "text", text: JSON.stringify(details, null, 2) }],
         };
       }
-      const d = details as any;
+      const d = details as AppDetailsFields;
       const price = d.price_overview;
-      const descriptions = (list: unknown): string[] =>
-        Array.isArray(list) ? list.map((x: { description: string }) => x.description) : [];
+      const descriptions = (list: Array<{ description?: string } | null> | undefined): string[] =>
+        Array.isArray(list)
+          ? list.flatMap((x) => (typeof x?.description === "string" ? [x.description] : []))
+          : [];
       return jsonResult({
         app_id: d.steam_appid ?? app_id,
-        name: d.name,
-        type: d.type,
-        is_free: d.is_free,
-        short_description: d.short_description,
-        developers: d.developers,
-        publishers: d.publishers,
+        name: d.name ?? null,
+        type: d.type ?? null,
+        is_free: d.is_free ?? null,
+        short_description: d.short_description ?? null,
+        developers: d.developers ?? [],
+        publishers: d.publishers ?? [],
         release_date: d.release_date
-          ? { coming_soon: d.release_date.coming_soon, date: d.release_date.date }
+          ? { coming_soon: d.release_date.coming_soon ?? null, date: d.release_date.date ?? null }
           : null,
         price: price
           ? {
-              currency: price.currency,
-              initial_formatted: price.initial_formatted,
-              final_formatted: price.final_formatted,
-              discount_percent: price.discount_percent,
+              currency: price.currency ?? null,
+              initial_formatted: price.initial_formatted ?? null,
+              final_formatted: price.final_formatted ?? null,
+              discount_percent: price.discount_percent ?? null,
             }
           : null,
-        platforms: d.platforms,
+        platforms: d.platforms ?? null,
         genres: descriptions(d.genres),
         categories: descriptions(d.categories),
         metacritic_score: d.metacritic?.score ?? null,
         recommendations: d.recommendations?.total ?? null,
         achievement_count: d.achievements?.total ?? null,
         dlc_count: Array.isArray(d.dlc) ? d.dlc.length : 0,
-        required_age: d.required_age,
-        website: d.website,
-        header_image: d.header_image,
+        required_age: d.required_age ?? null,
+        website: d.website ?? null,
+        header_image: d.header_image ?? null,
         store_url: `https://store.steampowered.com/app/${app_id}`,
       });
     })
@@ -319,7 +358,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         offset: offsetSchema,
         language: languageSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id, app_id, limit, offset, language }) => {
       const result = await steam.getPlayerAchievements(getSteamId(steam_id), app_id, language);
@@ -350,7 +389,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         steam_id: steamIdSchema,
         app_id: z.number().int().positive().describe("Steam application ID"),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id, app_id }) => {
       const stats = await steam.getUserStatsForGame(getSteamId(steam_id), app_id);
@@ -368,7 +407,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       inputSchema: {
         app_id: z.number().int().positive().describe("Steam application ID"),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ app_id }) => {
       const achievements = await steam.getGlobalAchievementPercentages(app_id);
@@ -396,7 +435,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         limit: limitSchema(50),
         offset: offsetSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id, max_games, limit, offset }) => {
       const id = getSteamId(steam_id);
@@ -472,7 +511,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         limit: limitSchema(50),
         offset: offsetSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id, app_ids, limit, offset }) => {
       const id = getSteamId(steam_id);
@@ -565,7 +604,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
           .optional()
           .describe("Steam-native cursor: pass next_cursor from a previous page to continue"),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id, app_id, context_id, limit, count, start_assetid }) => {
       // The Steam inventory endpoint is cursor-based (start_assetid), not offset-based.
@@ -614,7 +653,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         limit: limitSchema(50, 500),
         offset: offsetSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id, limit, offset }) => {
       const all = await steam.getTF2Items(getSteamId(steam_id));
@@ -633,7 +672,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         limit: limitSchema(50, 500),
         offset: offsetSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id, limit, offset }) => {
       const all = await steam.getCSGOItems(getSteamId(steam_id));
@@ -652,7 +691,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         limit: limitSchema(50, 500),
         offset: offsetSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id, limit, offset }) => {
       const all = await steam.getDota2Items(getSteamId(steam_id));
@@ -678,7 +717,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         limit: limitSchema(50),
         offset: offsetSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id, include_game_names, limit, offset }) => {
       const badges = await steam.getBadges(getSteamId(steam_id), include_game_names);
@@ -715,7 +754,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       inputSchema: {
         steam_id: steamIdSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id }) => {
       const bans = await steam.getPlayerBans([getSteamId(steam_id)]);
@@ -772,7 +811,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
           .default(1000)
           .describe("Max length of content (default 1000, 0 for full content)"),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ app_id, count, max_length }) => {
       const news = await steam.getNewsForApp(app_id, count, max_length);
@@ -796,7 +835,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       inputSchema: {
         app_id: z.number().int().positive().describe("Steam application ID"),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ app_id }) => {
       const count = await steam.getNumberOfCurrentPlayers(app_id);
@@ -818,20 +857,21 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
           .describe("Include full achievement/stat arrays (default true); false returns only counts"),
         language: languageSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ app_id, include_details, language }) => {
       const schema = await steam.getSchemaForGame(app_id, language);
       if (!schema) {
         return { content: [{ type: "text", text: "Game schema not found" }] };
       }
+      const stats = schema.availableGameStats ?? {};
       return jsonResult({
         game_name: schema.gameName,
         game_version: schema.gameVersion,
-        achievement_count: schema.availableGameStats.achievements?.length ?? 0,
-        stat_count: schema.availableGameStats.stats?.length ?? 0,
-        achievements: include_details ? schema.availableGameStats.achievements : undefined,
-        stats: include_details ? schema.availableGameStats.stats : undefined,
+        achievement_count: stats.achievements?.length ?? 0,
+        stat_count: stats.stats?.length ?? 0,
+        achievements: include_details ? (stats.achievements ?? []) : undefined,
+        stats: include_details ? (stats.stats ?? []) : undefined,
       });
     })
   );
@@ -848,7 +888,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         limit: limitSchema(50),
         offset: offsetSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id, limit, offset }) => {
       const groups = await steam.getUserGroupList(getSteamId(steam_id));
@@ -871,7 +911,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
           .optional()
           .describe("Specific badge ID to check (omit for all badges)"),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id, badge_id }) => {
       const progress = await steam.getCommunityBadgeProgress(
@@ -891,7 +931,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         steam_id: steamIdSchema,
         app_id: z.number().int().positive().describe("App ID of the game being played"),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id, app_id }) => {
       const info = await steam.isPlayingSharedGame(getSteamId(steam_id), app_id);
@@ -925,11 +965,14 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
           .string()
           .date()
           .optional()
-          .describe("Optional end of the stats window, YYYY-MM-DD (UTC midnight)"),
+          .describe("Optional end of the stats window, YYYY-MM-DD. The range ends at 00:00 UTC on this date, so that day itself is excluded."),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ app_id, stat_names, start_date, end_date }) => {
+      if (start_date && end_date && start_date > end_date) {
+        throw new Error("start_date must not be later than end_date");
+      }
       const toUnix = (d: string | undefined) => (d ? Math.floor(Date.parse(`${d}T00:00:00Z`) / 1000) : undefined);
       const stats = await steam.getGlobalStatsForGame(app_id, stat_names, toUnix(start_date), toUnix(end_date));
       return jsonResult({ count: stats.length, stats });
@@ -950,7 +993,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         country_code: countryCodeSchema,
         language: languageSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ query, limit, offset, country_code, language }) => {
       const { apps } = await steam.searchStore(query, country_code.toLowerCase(), language);
@@ -979,7 +1022,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         limit: limitSchema(50),
         offset: offsetSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ address, limit, offset }) => {
       // Security: Validate IP address format and block private/internal ranges (SSRF protection)
@@ -1009,7 +1052,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         app_id: z.number().int().positive().describe("Steam application ID"),
         version: z.number().int().min(0).describe("Current version number to check"),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ app_id, version }) => {
       const info = await steam.upToDateCheck(app_id, version);
@@ -1039,7 +1082,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         limit: limitSchema(100),
         offset: offsetSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ steam_id, include_names, limit, offset }) => {
       const wishlist = await steam.getWishlist(getSteamId(steam_id), include_names);
@@ -1073,7 +1116,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       inputSchema: {
         app_id: z.number().int().positive().describe("Steam application ID"),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ app_id }) => {
       const count = await steam.getWishlistItemCount(app_id);
@@ -1111,7 +1154,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         limit: limitSchema(50),
         offset: offsetSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ get_sent, get_received, active_only, include_partner_names, limit, offset }) => {
       const offers = await steam.getTradeOffers(get_sent, get_received, active_only);
@@ -1185,7 +1228,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       title: "Get Trade Offers Summary",
       description: "Get a summary of pending trade offers (counts only). Requires API key with trade permissions.",
       inputSchema: {},
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async () => {
       const summary = await steam.getTradeOffersSummary();
@@ -1226,7 +1269,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
           .describe("Include partner names (default: true)"),
         offset: offsetSchema,
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ max_trades, include_failed, include_partner_names, offset }) => {
       // GetTradeHistory has no offset param, so fetch a superset (offset + page) and
@@ -1273,7 +1316,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       inputSchema: {
         trade_offer_id: z.string().min(1).describe("The trade offer ID to look up"),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
     withErrorHandling(async ({ trade_offer_id }) => {
       const result = await steam.getTradeOffer(trade_offer_id);

@@ -112,7 +112,7 @@ export function registerTradeMarketTools(server: McpServer, steam: SteamClient):
     },
     withErrorHandling(async ({ trade_id }) => {
       const { trades, descriptions } = await steam.getTradeStatus(trade_id);
-      const trade = trades.find((t) => String(t.tradeid) === trade_id) ?? trades[0];
+      const trade = trades.find((t) => String(t.tradeid) === trade_id);
       if (!trade) return jsonResult({ found: false });
       const names = (assets: typeof trade.assets_given) =>
         (assets ?? []).map(

@@ -164,6 +164,18 @@ describe("get_perfect_games", () => {
     );
   });
 
+  it("counts a status-less UpstreamError from exhausted network retries", async () => {
+    const t = await connectTestClient({
+      getOwnedGames: vi.fn(async () => [game(1, 60)]),
+      getPlayerAchievements: vi.fn(async () => {
+        throw new UpstreamError(undefined, "Network error reaching Steam");
+      }),
+    });
+    close = t.close;
+    const json = (await t.callTool("get_perfect_games")).json as any;
+    expect(json.failed_checks).toBe(1);
+  });
+
   it("counts UpstreamError without status or with 5xx as failed", async () => {
     const t = await connectTestClient({
       getOwnedGames: vi.fn(async () => [game(1, 60), game(2, 60)]),
@@ -192,8 +204,17 @@ describe("get_achievements and get_game_schema language", () => {
     const sid = "76561198000000000";
     await t.callTool("get_achievements", { steam_id: sid, app_id: 1 });
     await t.callTool("get_achievements", { steam_id: sid, app_id: 1, language: "german" });
-    await t.callTool("get_game_schema", { app_id: 1 });
+    const noStats = await t.callTool("get_game_schema", { app_id: 1 });
     await t.callTool("get_game_schema", { app_id: 1, language: "french" });
+    expect(noStats.isError).toBe(false);
+    expect(noStats.json).toEqual({
+      game_name: "G",
+      game_version: "1",
+      achievement_count: 0,
+      stat_count: 0,
+      achievements: [],
+      stats: [],
+    });
     expect(getPlayerAchievements.mock.calls.map((c) => (c as unknown[])[2])).toEqual(["english", "german"]);
     expect(getSchemaForGame.mock.calls.map((c) => (c as unknown[])[1])).toEqual(["english", "french"]);
     const bad = await t.callTool("get_achievements", { steam_id: sid, app_id: 1, language: "De-1" });
@@ -329,93 +350,93 @@ describe("get_inventory / get_trade_offer / get_trade_offers behaviour", () => {
     close = undefined;
   });
 
-    it("rejects a non-numeric start_assetid for get_inventory", async () => {
-      const getInventory = vi.fn();
-      const t = await connectTestClient({ getInventory });
-      close = t.close;
-      const res = await t.callTool("get_inventory", {
-        steam_id: "76561198000000000",
-        app_id: 730,
-        start_assetid: "abc",
-      });
-      expect(res.isError).toBe(true);
-      expect(getInventory).not.toHaveBeenCalled();
+  it("rejects a non-numeric start_assetid for get_inventory", async () => {
+    const getInventory = vi.fn();
+    const t = await connectTestClient({ getInventory });
+    close = t.close;
+    const res = await t.callTool("get_inventory", {
+      steam_id: "76561198000000000",
+      app_id: 730,
+      start_assetid: "abc",
     });
+    expect(res.isError).toBe(true);
+    expect(getInventory).not.toHaveBeenCalled();
+  });
 
-    it("keeps get_trade_offer output fields unchanged", async () => {
-      const offer = {
-        tradeofferid: "99",
-        accountid_other: 1234,
-        message: "hi",
-        trade_offer_state: 2,
-        items_to_give: [{ assetid: "1" }],
-        items_to_receive: [],
-        is_our_offer: true,
-        time_created: 1700000000,
-        time_updated: 1700000100,
-        expiration_time: 1700000200,
-      };
-      const t = await connectTestClient({ getTradeOffer: async () => ({ offer, descriptions: [] }) });
-      close = t.close;
-      const res = await t.callTool("get_trade_offer", { trade_offer_id: "99" });
-      expect(res.isError).toBe(false);
-      expect(res.json).toEqual({
-        offer_id: "99",
-        partner_account_id: 1234,
-        partner_steam_id: "76561197960266962",
-        message: "hi",
-        state: "Active",
-        items_to_give: [{ assetid: "1" }],
-        items_to_receive: [],
-        is_our_offer: true,
-        created: "2023-11-14T22:13:20.000Z",
-        updated: "2023-11-14T22:15:00.000Z",
-        expires: "2023-11-14T22:16:40.000Z",
-      });
+  it("keeps get_trade_offer output fields unchanged", async () => {
+    const offer = {
+      tradeofferid: "99",
+      accountid_other: 1234,
+      message: "hi",
+      trade_offer_state: 2,
+      items_to_give: [{ assetid: "1" }],
+      items_to_receive: [],
+      is_our_offer: true,
+      time_created: 1700000000,
+      time_updated: 1700000100,
+      expiration_time: 1700000200,
+    };
+    const t = await connectTestClient({ getTradeOffer: async () => ({ offer, descriptions: [] }) });
+    close = t.close;
+    const res = await t.callTool("get_trade_offer", { trade_offer_id: "99" });
+    expect(res.isError).toBe(false);
+    expect(res.json).toEqual({
+      offer_id: "99",
+      partner_account_id: 1234,
+      partner_steam_id: "76561197960266962",
+      message: "hi",
+      state: "Active",
+      items_to_give: [{ assetid: "1" }],
+      items_to_receive: [],
+      is_our_offer: true,
+      created: "2023-11-14T22:13:20.000Z",
+      updated: "2023-11-14T22:15:00.000Z",
+      expires: "2023-11-14T22:16:40.000Z",
     });
+  });
 
-    it("returns null get_trade_offer timestamps when Steam omits or zeroes them", async () => {
-      const offer = {
-        tradeofferid: "99",
-        accountid_other: 1234,
-        message: "",
-        trade_offer_state: 2,
-        is_our_offer: false,
-        time_created: 0,
-        time_updated: 0,
-      };
-      const t = await connectTestClient({ getTradeOffer: async () => ({ offer, descriptions: [] }) });
-      close = t.close;
-      const res = await t.callTool("get_trade_offer", { trade_offer_id: "99" });
-      expect(res.json).toMatchObject({ created: null, updated: null, expires: null });
-    });
+  it("returns null get_trade_offer timestamps when Steam omits or zeroes them", async () => {
+    const offer = {
+      tradeofferid: "99",
+      accountid_other: 1234,
+      message: "",
+      trade_offer_state: 2,
+      is_our_offer: false,
+      time_created: 0,
+      time_updated: 0,
+    };
+    const t = await connectTestClient({ getTradeOffer: async () => ({ offer, descriptions: [] }) });
+    close = t.close;
+    const res = await t.callTool("get_trade_offer", { trade_offer_id: "99" });
+    expect(res.json).toMatchObject({ created: null, updated: null, expires: null });
+  });
 
-    it("reports a missing trade offer", async () => {
-      const t = await connectTestClient({ getTradeOffer: async () => null });
-      close = t.close;
-      const res = await t.callTool("get_trade_offer", { trade_offer_id: "99" });
-      expect(res.text).toBe("Trade offer not found");
-    });
+  it("reports a missing trade offer", async () => {
+    const t = await connectTestClient({ getTradeOffer: async () => null });
+    close = t.close;
+    const res = await t.callTool("get_trade_offer", { trade_offer_id: "99" });
+    expect(res.text).toBe("Trade offer not found");
+  });
 
-    it("surfaces truncated trade-offer paging", async () => {
-      const t = await connectTestClient({
-        getTradeOffers: async () => ({ trade_offers_sent: [], truncated: true }),
-      });
-      close = t.close;
-      const res = await t.callTool("get_trade_offers", { include_partner_names: false });
-      expect(res.json.truncated).toBe(true);
-      expect(res.json.note).toBe(
-        "Steam has more trade offers than this server pages through (10 pages); counts may be incomplete."
-      );
+  it("surfaces truncated trade-offer paging", async () => {
+    const t = await connectTestClient({
+      getTradeOffers: async () => ({ trade_offers_sent: [], truncated: true }),
     });
+    close = t.close;
+    const res = await t.callTool("get_trade_offers", { include_partner_names: false });
+    expect(res.json.truncated).toBe(true);
+    expect(res.json.note).toBe(
+      "Steam has more trade offers than this server pages through (10 pages); counts may be incomplete."
+    );
+  });
 
-    it("omits the note when trade-offer paging is complete", async () => {
-      const t = await connectTestClient({ getTradeOffers: async () => ({}) });
-      close = t.close;
-      const res = await t.callTool("get_trade_offers", { include_partner_names: false });
-      expect(res.json.truncated).toBe(false);
-      expect(res.json.note).toBeUndefined();
-    });
+  it("omits the note when trade-offer paging is complete", async () => {
+    const t = await connectTestClient({ getTradeOffers: async () => ({}) });
+    close = t.close;
+    const res = await t.callTool("get_trade_offers", { include_partner_names: false });
+    expect(res.json.truncated).toBe(false);
+    expect(res.json.note).toBeUndefined();
+  });
 });
 
 describe("task 9 tool parameter and output fixes", () => {
@@ -514,6 +535,20 @@ describe("task 9 tool parameter and output fixes", () => {
       await t.callTool("get_global_game_stats", { app_id: 730, stat_names: ["a"] });
       expect(getGlobalStatsForGame).toHaveBeenCalledWith(730, ["a"], undefined, undefined);
     });
+    it("rejects a start_date later than end_date", async () => {
+      const getGlobalStatsForGame = vi.fn(async () => []);
+      const t = await connectTestClient({ getGlobalStatsForGame });
+      close = t.close;
+      const res = await t.callTool("get_global_game_stats", {
+        app_id: 730,
+        stat_names: ["a"],
+        start_date: "2024-02-01",
+        end_date: "2024-01-01",
+      });
+      expect(res.isError).toBe(true);
+      expect(res.text).toBe("start_date must not be later than end_date");
+      expect(getGlobalStatsForGame).not.toHaveBeenCalled();
+    });
     it("rejects malformed dates", async () => {
       const t = await connectTestClient({ getGlobalStatsForGame: vi.fn() });
       close = t.close;
@@ -589,7 +624,7 @@ describe("get_game_details summary and locale", () => {
     const t = await connectTestClient({ getAppDetails });
     close = t.close;
     const res = await t.callTool("get_game_details", { app_id: 440 });
-    expect(getAppDetails).toHaveBeenCalledWith(440, { countryCode: "US", language: "english" });
+    expect(getAppDetails).toHaveBeenCalledWith(440, { countryCode: undefined, language: undefined });
     expect(res.json).toEqual({
       app_id: 440,
       name: "Team Fortress 2",
@@ -636,6 +671,36 @@ describe("get_game_details summary and locale", () => {
     expect(json.dlc_count).toBe(0);
     expect(json.genres).toEqual([]);
     expect(json.categories).toEqual([]);
+  });
+
+  it("always includes every summary key for a sparse payload", async () => {
+    const t = await connectTestClient({
+      getAppDetails: vi.fn(async () => ({ genres: [null, { description: "RPG" }], categories: [null] })),
+    });
+    close = t.close;
+    const json = (await t.callTool("get_game_details", { app_id: 7 })).json as any;
+    expect(json).toEqual({
+      app_id: 7,
+      name: null,
+      type: null,
+      is_free: null,
+      short_description: null,
+      developers: [],
+      publishers: [],
+      release_date: null,
+      price: null,
+      platforms: null,
+      genres: ["RPG"],
+      categories: [],
+      metacritic_score: null,
+      recommendations: null,
+      achievement_count: null,
+      dlc_count: 0,
+      required_age: null,
+      website: null,
+      header_image: null,
+      store_url: "https://store.steampowered.com/app/7",
+    });
   });
 
   it("passes the raw payload through for detail_level full", async () => {

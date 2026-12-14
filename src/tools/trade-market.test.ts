@@ -97,6 +97,13 @@ describe("trade and market tools", () => {
       expect((await t.callTool("get_trade_status", { trade_id: "abc" })).isError).toBe(true);
     });
 
+    it("reports found: false when Steam returns only other trades", async () => {
+      const t = await connect({
+        getTradeStatus: vi.fn(async () => ({ trades: [{ ...trade, tradeid: "111" }], descriptions: [] })),
+      });
+      expect((await t.callTool("get_trade_status", { trade_id: "999" })).json).toEqual({ found: false });
+    });
+
     it("returns a null time for a zero timestamp", async () => {
       const t = await connect({
         getTradeStatus: vi.fn(async () => ({ trades: [{ ...trade, time_init: 0 }], descriptions: [] })),

@@ -109,7 +109,7 @@ export function registerWorkshopTools(
       description: "List the Workshop items a user has published, optionally for one game.",
       inputSchema: {
         steam_id: steamIdSchema,
-        app_id: z.number().int().positive().optional().describe("Only this game (default all games)"),
+        app_id: z.number().int().min(0).optional().describe("Only this game; 0 or omitted = all apps"),
         page: pageSchema,
         limit: limitSchema(10, 50),
       },

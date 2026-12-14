@@ -135,7 +135,7 @@ When `STEAM_ID` is set, you can call tools like `get_owned_games` without passin
 - List-returning tools accept `limit` and `offset` and return a consistent envelope with the pre-slice total and a `has_more` flag, e.g. `{ "total_games": 412, "returned": 50, "offset": 0, "has_more": true, "games": [...] }`. `get_inventory` additionally returns a `next_cursor` (Steam `start_assetid`) for deep paging.
 - `get_owned_games` returns 100 games per page by default (it used to return the whole library). Pass `app_ids` for an ownership check: ids Steam does not return (private profile, hidden or unvetted apps) are listed in `not_owned`; `include_unvetted_apps` includes unvetted apps.
 - `get_game_details` returns a compact summary by default; pass `detail_level: "full"` for the raw store payload.
-- `country_code` and `language` parameters are listed in the tool tables where a tool accepts them; `language` defaults to `english`.
+- `country_code` and `language` parameters are listed in the tool tables where a tool accepts them; `language` defaults to `english` except on `get_game_details`, where both `country_code` and `language` are optional and Steam chooses by region when omitted.
 - All tools are annotated read-only.
 - `search_apps` uses Steam's relevance-ranked storefront search (no full-catalog download), so it returns the top matches quickly and reliably.
 
@@ -160,7 +160,7 @@ When `STEAM_ID` is set, you can call tools like `get_owned_games` without passin
 |------|-------------|
 | `get_owned_games` | Get owned games with playtime stats (100 per page by default; `app_ids` ownership check; `include_unvetted_apps`) |
 | `get_recently_played` | Get games played in last 2 weeks |
-| `get_game_details` | Get game info; compact `summary` by default, `detail_level: "full"` for the raw store payload (`country_code`, `language`) |
+| `get_game_details` | Get game info; compact `summary` by default, `detail_level: "full"` for the raw store payload (`country_code`, `language`; both optional, omit to let Steam choose by region) |
 | `is_playing_shared_game` | Check if playing via Steam Family Sharing |
 | `search_apps` | Search Steam catalog by game name (`country_code`, `language`) |
 
@@ -170,7 +170,7 @@ When `STEAM_ID` is set, you can call tools like `get_owned_games` without passin
 | `get_achievements` | Get player's achievements for a game (`language`) |
 | `get_game_stats` | Get player's statistics for a game |
 | `get_global_achievement_percentages` | Get global achievement unlock rates |
-| `get_global_game_stats` | Get global aggregated stats for a game (`start_date`, `end_date`) |
+| `get_global_game_stats` | Get global aggregated stats for a game (`start_date`, `end_date`; the range ends at 00:00 UTC on `end_date`, so that day is excluded) |
 | `get_perfect_games` | Get games where player has 100% achievements (reports `games_scanned`, `scan_truncated`, `failed_checks`) |
 | `get_achievement_summary` | Get condensed achievement progress across games (reports `failed_checks`) |
 | `get_game_schema` | Get achievement/stat definitions for a game (`language`) |
@@ -204,7 +204,7 @@ When `STEAM_ID` is set, you can call tools like `get_owned_games` without passin
 |------|-------------|
 | `search_workshop` | Search a game's Workshop by text, sorted by relevance, trending, popularity, newest or subscriptions |
 | `get_workshop_items` | Get details for up to 50 Workshop items by published file ID |
-| `get_user_workshop_files` | List the Workshop items a user has published |
+| `get_user_workshop_files` | List the Workshop items a user has published (`app_id` 0 or omitted = all apps) |
 
 ### Trading & Market
 | Tool | Description |

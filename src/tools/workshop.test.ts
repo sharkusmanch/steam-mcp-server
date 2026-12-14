@@ -152,6 +152,14 @@ describe("workshop tools", () => {
       });
     });
 
+    it("accepts app_id 0 as all apps", async () => {
+      const getUserWorkshopFiles = vi.fn(async () => ({ total: 0, items: [] }));
+      const t = await connect({ getUserWorkshopFiles });
+      const r = await t.callTool("get_user_workshop_files", { steam_id: "76561198104867238", app_id: 0 });
+      expect(r.isError).toBe(false);
+      expect(getUserWorkshopFiles).toHaveBeenCalledWith("76561198104867238", { appId: 0, page: 1, perPage: 10 });
+    });
+
     it("passes app_id and falls back to the default Steam ID", async () => {
       const getUserWorkshopFiles = vi.fn(async () => ({ total: 0, items: [] }));
       const t = await connect({ getUserWorkshopFiles });
