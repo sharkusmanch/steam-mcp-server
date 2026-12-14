@@ -1,0 +1,63 @@
+{
+  "response": {
+    "publishedfiledetails": [
+      {
+        "result": 1,
+        "publishedfileid": "606778917",
+        "creator": "76561198086141570",
+        "creator_appid": 440,
+        "consumer_appid": 440,
+        "consumer_shortcutid": 0,
+        "filename": "",
+        "file_size": "5851639",
+        "preview_file_size": "147469",
+        "preview_url": "https://images.steamusercontent.com/ugc/544175270243304245/E2DA55A7ED57D52B6946F3960B636F35E3B7571E/",
+        "url": "",
+        "hcontent_file": "5958680995821987001",
+        "hcontent_preview": "544175270243304245",
+        "title": "tr_walkway_rc2",
+        "short_description": "I DID NOT CREATE THIS MAP! I've just uploaded it from gamebanana for convenience sake, I'm not trying to take any credit from the original creator (don't care about any credit tbh). original link: http://gamebanana.com/maps/107794 IF YOU HAVE PROBLEMS WITH",
+        "time_created": 1453562760,
+        "time_updated": 1453562760,
+        "visibility": 0,
+        "flags": 2102784,
+        "workshop_file": false,
+        "workshop_accepted": false,
+        "show_subscribe_all": false,
+        "num_comments_public": 1106,
+        "banned": false,
+        "ban_reason": "",
+        "banner": "76561197960265728",
+        "can_be_deleted": true,
+        "app_name": "Team Fortress 2",
+        "file_type": 0,
+        "can_subscribe": true,
+        "subscriptions": 263412,
+        "favorited": 9944,
+        "followers": 0,
+        "lifetime_subscriptions": 300686,
+        "lifetime_favorited": 10582,
+        "lifetime_followers": 0,
+        "lifetime_playtime": "0",
+        "lifetime_playtime_sessions": "0",
+        "views": 382403,
+        "num_children": 0,
+        "num_reports": 0,
+        "language": 0,
+        "maybe_inappropriate_sex": false,
+        "maybe_inappropriate_violence": false,
+        "revision_change_number": "6",
+        "revision": 1,
+        "available_revisions": [
+          2
+        ],
+        "ban_text_check_result": 5
+      },
+      {
+        "result": 9,
+        "publishedfileid": "1",
+        "language": 0
+      }
+    ]
+  }
+}

@@ -1,4 +1,7 @@
 const STEAM_API_BASE = "https://api.steampowered.com";
+const APP_NAMES_CHUNK_SIZE = 100;
+const PLAYER_SUMMARIES_BATCH_SIZE = 100;
+const MAX_TRADE_OFFER_PAGES = 10;
 
 // Reliability tuning. STEAM_HTTP_TIMEOUT_MS can override the default per-request timeout.
 const DEFAULT_TIMEOUT_MS = Number(process.env.STEAM_HTTP_TIMEOUT_MS) || 10000;
@@ -7,7 +10,7 @@ const MAX_BACKOFF_MS = 2000;
 const MAX_RETRY_AFTER_MS = 5000;
 
 // Typed errors. Messages are kept short and free of URLs/paths so that
-// sanitizeErrorMessage() (in index.ts) does not collapse them to a generic string.
+// sanitizeErrorMessage() (in helpers.ts) does not collapse them to a generic string.
 export class TimeoutError extends Error {
   constructor(message = "Request timed out") {
     super(message);
@@ -35,6 +38,13 @@ export class NotFoundError extends Error {
   constructor(message = "Resource not found") {
     super(message);
     this.name = "NotFoundError";
+  }
+}
+
+export class BadRequestError extends Error {
+  constructor(message = "Steam rejected the request") {
+    super(message);
+    this.name = "BadRequestError";
   }
 }
 
@@ -68,6 +78,7 @@ function parseRetryAfter(response: Response): number | undefined {
 function errorForStatus(response: Response): Error {
   const status = response.status;
   if (status === 401 || status === 403) return new AuthError();
+  if (status === 400) return new BadRequestError();
   if (status === 404) return new NotFoundError();
   if (status === 429) return new RateLimitError(parseRetryAfter(response));
   return new UpstreamError(status);
@@ -254,7 +265,7 @@ export interface NewsItem {
 export interface GameSchema {
   gameName: string;
   gameVersion: string;
-  availableGameStats: {
+  availableGameStats?: {
     achievements?: Array<{
       name: string;
       defaultvalue: number;
@@ -379,10 +390,20 @@ export interface TradeOffer {
   confirmation_method?: number;
 }
 
+export interface TradeOfferDescription {
+  appid: number;
+  classid: string;
+  instanceid: string;
+  name?: string;
+  market_hash_name?: string;
+  type?: string;
+}
+
 export interface TradeOffersResponse {
   trade_offers_sent?: TradeOffer[];
   trade_offers_received?: TradeOffer[];
   next_cursor?: number;
+  truncated?: boolean;
 }
 
 export interface TradeOffersSummary {
@@ -412,8 +433,135 @@ export interface TradeHistoryResponse {
   total_trades?: number;
 }
 
+export interface StoreItemPurchaseOption {
+  formatted_final_price?: string;
+  formatted_original_price?: string;
+  discount_pct?: number;
+}
+
+export interface StoreItem {
+  id: number;
+  appid: number;
+  success: number;
+  visible?: boolean;
+  name?: string;
+  is_free?: boolean;
+  store_url_path?: string;
+  basic_info?: {
+    short_description?: string;
+    developers?: Array<{ name: string }>;
+    publishers?: Array<{ name: string }>;
+  };
+  release?: { steam_release_date?: number; is_coming_soon?: boolean };
+  reviews?: {
+    summary_filtered?: { review_count?: number; percent_positive?: number; review_score_label?: string };
+  };
+  tags?: Array<{ tagid: number; weight?: number }>;
+  platforms?: {
+    windows?: boolean;
+    mac?: boolean;
+    steamos_linux?: boolean;
+    steam_deck_compat_category?: number;
+  };
+  best_purchase_option?: StoreItemPurchaseOption;
+}
+
+export interface ChartRank {
+  rank: number;
+  appid: number;
+  peak_in_game?: number;
+  concurrent_in_game?: number;
+  last_week_rank?: number;
+}
+
+export interface TopSellerRank {
+  rank: number;
+  appid: number;
+  last_week_rank?: number;
+  consecutive_weeks?: number;
+  item?: { name?: string };
+}
+
+export interface FeaturedItem {
+  id: number;
+  name: string;
+  discounted?: boolean;
+  discount_percent?: number;
+  original_price?: number | null;
+  final_price?: number | null;
+  currency?: string;
+  windows_available?: boolean;
+  mac_available?: boolean;
+  linux_available?: boolean;
+}
+
+export type FeaturedCategories = Partial<
+  Record<"specials" | "top_sellers" | "new_releases" | "coming_soon", { items?: FeaturedItem[] }>
+>;
+
+export interface WorkshopItem {
+  result?: number;
+  publishedfileid: string;
+  title?: string;
+  creator?: string;
+  consumer_appid?: number;
+  short_description?: string;
+  file_size?: string | number;
+  subscriptions?: number;
+  favorited?: number;
+  views?: number;
+  tags?: Array<{ tag: string; display_name?: string }>;
+  time_created?: number;
+  time_updated?: number;
+  vote_data?: { score?: number };
+}
+
+export interface TradeHoldEscrow {
+  escrow_end_duration_seconds?: number;
+}
+
+export interface TradeHoldDurations {
+  my_escrow?: TradeHoldEscrow;
+  their_escrow?: TradeHoldEscrow;
+  both_escrow?: TradeHoldEscrow;
+}
+
+export interface AssetClassDescription {
+  type?: string;
+  value?: string;
+}
+
+export interface AssetClassInfo {
+  appid?: string;
+  classid?: string;
+  instanceid?: string;
+  icon_url?: string;
+  name?: string;
+  market_hash_name?: string;
+  type?: string;
+  tradable?: string | number;
+  marketable?: string | number;
+  descriptions?: string | Record<string, AssetClassDescription> | AssetClassDescription[];
+}
+
+export interface MarketPriceOverview {
+  success?: boolean;
+  lowest_price?: string;
+  median_price?: string;
+  volume?: string | number;
+}
+
+export interface CS2ServerStatus {
+  app?: { version?: number; timestamp?: number; time?: string };
+  services?: Record<string, string>;
+  datacenters?: Record<string, { capacity?: string; load?: string }>;
+  matchmaking?: Record<string, string | number>;
+  [key: string]: unknown;
+}
+
 export class SteamClient {
   private apiKey: string;
+  private tagNames = new Map<string, Promise<Map<number, string>>>();
 
   constructor(config: SteamClientConfig) {
     this.apiKey = config.apiKey;
@@ -478,8 +626,23 @@ export class SteamClient {
           await sleep(backoffMs(attempt));
           continue;
         }
+        // Retries exhausted on a network failure: surface a typed, status-less
+        // upstream error so scans count it as a failed check.
+        if (err instanceof TypeError) {
+          throw new UpstreamError(undefined, "Network error reaching Steam");
+        }
         throw err;
       }
+    }
+  }
+
+  // Name lookups are decoration: if ICommunityService/GetApps fails, carry on
+  // without names rather than failing the whole tool.
+  async tryGetAppNames(appIds: number[]): Promise<Map<number, string>> {
+    try {
+      return await this.getAppNames(appIds);
+    } catch {
+      return new Map();
     }
   }
 
@@ -501,13 +664,19 @@ export class SteamClient {
     return this.fetchJson<T>(url.toString(), opts);
   }
 
+  // GetPlayerSummaries accepts at most 100 ids per call; batch sequentially.
   async getPlayerSummaries(steamIds: string[]): Promise<PlayerSummary[]> {
-    const data = await this.request<{
-      response: { players: PlayerSummary[] };
-    }>("ISteamUser", "GetPlayerSummaries", 2, {
-      steamids: steamIds.join(","),
-    });
-    return data.response.players;
+    const players: PlayerSummary[] = [];
+    for (let i = 0; i < steamIds.length; i += PLAYER_SUMMARIES_BATCH_SIZE) {
+      const batch = steamIds.slice(i, i + PLAYER_SUMMARIES_BATCH_SIZE);
+      const data = await this.request<{
+        response: { players: PlayerSummary[] };
+      }>("ISteamUser", "GetPlayerSummaries", 2, {
+        steamids: batch.join(","),
+      });
+      players.push(...data.response.players);
+    }
+    return players;
   }
 
   async getFriendList(steamId: string, includePlayerInfo = false): Promise<Friend[]> {
@@ -520,17 +689,10 @@ export class SteamClient {
     const friends = data.friendslist?.friends ?? [];
 
     if (includePlayerInfo && friends.length > 0) {
-      // GetPlayerSummaries supports up to 100 IDs at once
-      const BATCH_SIZE = 100;
-      const steamIds = friends.map((f) => f.steamid);
+      const summaries = await this.getPlayerSummaries(friends.map((f) => f.steamid));
       const playerMap = new Map<string, PlayerSummary>();
-
-      for (let i = 0; i < steamIds.length; i += BATCH_SIZE) {
-        const batch = steamIds.slice(i, i + BATCH_SIZE);
-        const summaries = await this.getPlayerSummaries(batch);
-        for (const player of summaries) {
-          playerMap.set(player.steamid, player);
-        }
+      for (const player of summaries) {
+        playerMap.set(player.steamid, player);
       }
 
       return friends.map((friend) => {
@@ -558,16 +720,26 @@ export class SteamClient {
 
   async getOwnedGames(
     steamId: string,
-    includeAppInfo = true,
-    includePlayedFreeGames = true
+    options: {
+      includeAppInfo?: boolean;
+      includePlayedFreeGames?: boolean;
+      appIds?: number[];
+      includeUnvettedApps?: boolean;
+    } = {}
   ): Promise<OwnedGame[]> {
-    const data = await this.request<{
-      response: { game_count: number; games: OwnedGame[] };
-    }>("IPlayerService", "GetOwnedGames", 1, {
+    const { includeAppInfo = true, includePlayedFreeGames = true, appIds, includeUnvettedApps = false } = options;
+    const params: Record<string, string | number | boolean> = {
       steamid: steamId,
       include_appinfo: includeAppInfo,
       include_played_free_games: includePlayedFreeGames,
+    };
+    appIds?.forEach((id, i) => {
+      params[`appids_filter[${i}]`] = id;
     });
+    if (includeUnvettedApps) params.skip_unvetted_apps = false;
+    const data = await this.request<{
+      response: { game_count: number; games: OwnedGame[] };
+    }>("IPlayerService", "GetOwnedGames", 1, params);
     return data.response.games ?? [];
   }
 
@@ -592,14 +764,17 @@ export class SteamClient {
 
   async getPlayerAchievements(
     steamId: string,
-    appId: number
+    appId: number,
+    language?: string
   ): Promise<PlayerAchievements> {
-    const data = await this.request<{
-      playerstats: PlayerAchievements;
-    }>("ISteamUserStats", "GetPlayerAchievements", 1, {
+    const params: Record<string, string | number | boolean> = {
       steamid: steamId,
       appid: appId,
-    });
+    };
+    if (language) params.l = language;
+    const data = await this.request<{
+      playerstats: PlayerAchievements;
+    }>("ISteamUserStats", "GetPlayerAchievements", 1, params);
     return data.playerstats;
   }
 
@@ -622,8 +797,14 @@ export class SteamClient {
     return data.achievementpercentages?.achievements ?? [];
   }
 
-  async getAppDetails(appId: number): Promise<Record<string, unknown> | null> {
-    const url = `https://store.steampowered.com/api/appdetails?appids=${appId}`;
+  async getAppDetails(
+    appId: number,
+    options: { countryCode?: string; language?: string } = {}
+  ): Promise<Record<string, unknown> | null> {
+    const query = new URLSearchParams({ appids: String(appId) });
+    if (options.countryCode) query.set("cc", options.countryCode.toLowerCase());
+    if (options.language) query.set("l", options.language);
+    const url = `https://store.steampowered.com/api/appdetails?${query}`;
     const data = await this.fetchJson<
       Record<string, { success: boolean; data: Record<string, unknown> }>
     >(url);
@@ -639,9 +820,12 @@ export class SteamClient {
     count = 75,
     startAssetid?: string
   ): Promise<InventoryResponse> {
-    const url = `https://steamcommunity.com/inventory/${steamId}/${appId}/${contextId}?l=english&count=${count}${
-      startAssetid ? `&start_assetid=${startAssetid}` : ""
-    }`;
+    if (startAssetid !== undefined && !/^\d+$/.test(startAssetid)) {
+      throw new Error("Invalid start_assetid");
+    }
+    const query = new URLSearchParams({ l: "english", count: String(count) });
+    if (startAssetid) query.set("start_assetid", startAssetid);
+    const url = `https://steamcommunity.com/inventory/${encodeURIComponent(steamId)}/${appId}/${contextId}?${query}`;
     try {
       return await this.fetchJson<InventoryResponse>(url);
     } catch (err) {
@@ -692,7 +876,7 @@ export class SteamClient {
       // Get unique app IDs from badges that have them
       const appIds = [...new Set(result.badges.filter((b) => b.appid).map((b) => b.appid!))] ;
       if (appIds.length > 0) {
-        const nameMap = await this.getAppNames(appIds);
+        const nameMap = await this.tryGetAppNames(appIds);
         result.badges = result.badges.map((badge) => ({
           ...badge,
           game_name: badge.appid ? nameMap.get(badge.appid) : undefined,
@@ -736,12 +920,12 @@ export class SteamClient {
     return data.response.player_count;
   }
 
-  async getSchemaForGame(appId: number): Promise<GameSchema | null> {
+  async getSchemaForGame(appId: number, language?: string): Promise<GameSchema | null> {
+    const params: Record<string, string | number | boolean> = { appid: appId };
+    if (language) params.l = language;
     const data = await this.request<{
       game: GameSchema;
-    }>("ISteamUserStats", "GetSchemaForGame", 2, {
-      appid: appId,
-    });
+    }>("ISteamUserStats", "GetSchemaForGame", 2, params);
     return data.game ?? null;
   }
 
@@ -869,21 +1053,179 @@ export class SteamClient {
   // === App Info Methods ===
 
   async getAppNames(appIds: number[]): Promise<Map<number, string>> {
-    // Use ICommunityService/GetApps to batch fetch app info
-    const params: Record<string, string | number | boolean> = {};
-    appIds.forEach((appId, i) => {
-      params[`appids[${i}]`] = appId;
-    });
-
-    const data = await this.request<{
-      response: { apps: Array<{ appid: number; name: string }> };
-    }>("ICommunityService", "GetApps", 1, params);
-
+    const uniqueIds = [...new Set(appIds)];
     const nameMap = new Map<number, string>();
-    for (const app of data.response?.apps ?? []) {
-      nameMap.set(app.appid, app.name);
+
+    // Keep each request small enough to avoid HTTP 414 (URI too large).
+    for (let start = 0; start < uniqueIds.length; start += APP_NAMES_CHUNK_SIZE) {
+      const chunk = uniqueIds.slice(start, start + APP_NAMES_CHUNK_SIZE);
+      const params: Record<string, string | number | boolean> = {};
+      chunk.forEach((appId, i) => {
+        params[`appids[${i}]`] = appId;
+      });
+
+      // Use ICommunityService/GetApps to batch fetch app info
+      const data = await this.request<{
+        response: { apps: Array<{ appid: number; name: string }> };
+      }>("ICommunityService", "GetApps", 1, params);
+
+      for (const app of data.response?.apps ?? []) {
+        nameMap.set(app.appid, app.name);
+      }
     }
     return nameMap;
+  }
+
+  // === Store and Charts Methods ===
+
+  async getStoreItems(appIds: number[], countryCode: string, language: string): Promise<StoreItem[]> {
+    const input = {
+      ids: appIds.map((appid) => ({ appid })),
+      context: { country_code: countryCode.toUpperCase(), language },
+      data_request: {
+        include_basic_info: true,
+        include_release: true,
+        include_reviews: true,
+        include_tag_count: 10,
+        include_platforms: true,
+      },
+    };
+    const data = await this.request<{ response?: { store_items?: StoreItem[] } }>(
+      "IStoreBrowseService",
+      "GetItems",
+      1,
+      { input_json: JSON.stringify(input) }
+    );
+    return data.response?.store_items ?? [];
+  }
+
+  // Tag id -> name map, fetched once per language for the client's lifetime.
+  // A failed fetch is not cached so the next call can retry.
+  getTagNames(language: string): Promise<Map<number, string>> {
+    let cached = this.tagNames.get(language);
+    if (!cached) {
+      cached = this.request<{ response?: { tags?: Array<{ tagid: number; name: string }> } }>(
+        "IStoreService",
+        "GetTagList",
+        1,
+        { language }
+      ).then((data) => new Map((data.response?.tags ?? []).map((t) => [t.tagid, t.name] as const)));
+      this.tagNames.set(language, cached);
+      cached.catch(() => {
+        if (this.tagNames.get(language) === cached) this.tagNames.delete(language);
+      });
+    }
+    return cached;
+  }
+
+  async getMostPlayedGames(): Promise<{ rollup_date?: number; ranks: ChartRank[] }> {
+    const data = await this.request<{ response?: { rollup_date?: number; ranks?: ChartRank[] } }>(
+      "ISteamChartsService",
+      "GetMostPlayedGames",
+      1
+    );
+    return { rollup_date: data.response?.rollup_date, ranks: data.response?.ranks ?? [] };
+  }
+
+  async getGamesByConcurrentPlayers(): Promise<{ last_update?: number; ranks: ChartRank[] }> {
+    const data = await this.request<{ response?: { last_update?: number; ranks?: ChartRank[] } }>(
+      "ISteamChartsService",
+      "GetGamesByConcurrentPlayers",
+      1
+    );
+    return { last_update: data.response?.last_update, ranks: data.response?.ranks ?? [] };
+  }
+
+  async getWeeklyTopSellers(
+    countryCode: string,
+    language: string,
+    pageCount: number
+  ): Promise<{ start_date?: number; ranks: TopSellerRank[] }> {
+    const input = {
+      context: { country_code: countryCode.toUpperCase(), language },
+      page_start: 0,
+      page_count: pageCount,
+      data_request: { include_basic_info: true },
+    };
+    const data = await this.request<{ response?: { start_date?: number; ranks?: TopSellerRank[] } }>(
+      "IStoreTopSellersService",
+      "GetWeeklyTopSellers",
+      1,
+      { input_json: JSON.stringify(input) }
+    );
+    return { start_date: data.response?.start_date, ranks: data.response?.ranks ?? [] };
+  }
+
+  async getFeaturedCategories(countryCode: string, language: string): Promise<FeaturedCategories> {
+    const url = new URL("https://store.steampowered.com/api/featuredcategories");
+    url.searchParams.set("cc", countryCode.toLowerCase());
+    url.searchParams.set("l", language);
+    return this.fetchJson<FeaturedCategories>(url.toString(), { retries: 1 });
+  }
+
+  // === Workshop Methods ===
+
+  async queryWorkshopFiles(opts: {
+    appId: number;
+    searchText?: string;
+    queryType: number;
+    page: number;
+    perPage: number;
+  }): Promise<{ total: number; items: WorkshopItem[] }> {
+    const params: Record<string, string | number | boolean> = {
+      appid: opts.appId,
+      query_type: opts.queryType,
+      page: opts.page,
+      numperpage: opts.perPage,
+      return_short_description: true,
+      return_tags: true,
+      return_vote_data: true,
+    };
+    if (opts.searchText) params.search_text = opts.searchText;
+    const data = await this.request<{
+      response?: { total?: number; publishedfiledetails?: WorkshopItem[] };
+    }>("IPublishedFileService", "QueryFiles", 1, params);
+    return {
+      total: data.response?.total ?? 0,
+      items: data.response?.publishedfiledetails ?? [],
+    };
+  }
+
+  async getWorkshopDetails(ids: string[]): Promise<WorkshopItem[]> {
+    const params: Record<string, string | number | boolean> = {
+      short_description: true,
+      includetags: true,
+      includevotes: true,
+    };
+    ids.forEach((id, i) => {
+      params[`publishedfileids[${i}]`] = id;
+    });
+    const data = await this.request<{ response?: { publishedfiledetails?: WorkshopItem[] } }>(
+      "IPublishedFileService",
+      "GetDetails",
+      1,
+      params
+    );
+    return data.response?.publishedfiledetails ?? [];
+  }
+
+  async getUserWorkshopFiles(
+    steamId: string,
+    opts: { appId: number; page: number; perPage: number }
+  ): Promise<{ total: number; items: WorkshopItem[] }> {
+    const data = await this.request<{
+      response?: { total?: number; publishedfiledetails?: WorkshopItem[] };
+    }>("IPublishedFileService", "GetUserFiles", 1, {
+      steamid: steamId,
+      appid: opts.appId,
+      page: opts.page,
+      numperpage: opts.perPage,
+      return_short_description: true,
+    });
+    return {
+      total: data.response?.total ?? 0,
+      items: data.response?.publishedfiledetails ?? [],
+    };
   }
 
   // === Wishlist Methods ===
@@ -898,7 +1240,7 @@ export class SteamClient {
 
     if (includeNames && items.length > 0) {
       const appIds = items.map((item) => item.appid);
-      const nameMap = await this.getAppNames(appIds);
+      const nameMap = await this.tryGetAppNames(appIds);
       return items.map((item) => ({
         ...item,
         name: nameMap.get(item.appid),
@@ -924,16 +1266,38 @@ export class SteamClient {
     getReceivedOffers = true,
     activeOnly = true
   ): Promise<TradeOffersResponse> {
-    const data = await this.request<{
-      response: TradeOffersResponse;
-    }>("IEconService", "GetTradeOffers", 1, {
-      get_sent_offers: getSentOffers,
-      get_received_offers: getReceivedOffers,
-      active_only: activeOnly,
-      get_descriptions: true,
-      time_historical_cutoff: Math.floor(Date.now() / 1000),
-    });
-    return data.response ?? {};
+    const result: TradeOffersResponse = {};
+    const cutoff = Math.floor(Date.now() / 1000);
+    let cursor: number | undefined;
+    for (let page = 0; page < MAX_TRADE_OFFER_PAGES; page++) {
+      const data = await this.request<{
+        response: TradeOffersResponse;
+      }>("IEconService", "GetTradeOffers", 1, {
+        get_sent_offers: getSentOffers,
+        get_received_offers: getReceivedOffers,
+        active_only: activeOnly,
+        get_descriptions: false,
+        time_historical_cutoff: cutoff,
+        ...(cursor ? { cursor } : {}),
+      });
+      const response = data.response ?? {};
+      if (response.trade_offers_sent) {
+        result.trade_offers_sent = [...(result.trade_offers_sent ?? []), ...response.trade_offers_sent];
+      }
+      if (response.trade_offers_received) {
+        result.trade_offers_received = [
+          ...(result.trade_offers_received ?? []),
+          ...response.trade_offers_received,
+        ];
+      }
+      if (!response.next_cursor) break;
+      if (page === MAX_TRADE_OFFER_PAGES - 1) {
+        result.truncated = true;
+        break;
+      }
+      cursor = response.next_cursor;
+    }
+    return result;
   }
 
   async getTradeOffersSummary(): Promise<TradeOffersSummary> {
@@ -964,19 +1328,98 @@ export class SteamClient {
       response: TradeHistoryResponse;
     }>("IEconService", "GetTradeHistory", 1, {
       max_trades: maxTrades,
-      get_descriptions: true,
+      get_descriptions: false,
       include_failed: includeFailed,
       include_total: includeTotal,
     });
     return data.response ?? { trades: [], more: false };
   }
 
-  async getTradeOffer(tradeOfferId: string): Promise<TradeOffer | null> {
+  async getTradeOffer(tradeOfferId: string): Promise<{
+    offer: TradeOffer;
+    descriptions: TradeOfferDescription[];
+  } | null> {
     const data = await this.request<{
-      response: { offer: TradeOffer };
+      response: { offer?: TradeOffer; descriptions?: TradeOfferDescription[] };
     }>("IEconService", "GetTradeOffer", 1, {
       tradeofferid: tradeOfferId,
+      get_descriptions: true,
     });
-    return data.response?.offer ?? null;
+    const offer = data.response?.offer;
+    if (!offer) return null;
+    return { offer, descriptions: data.response.descriptions ?? [] };
+  }
+
+  // === Trade, economy, market and CS2 status ===
+
+  async getTradeHoldDurations(
+    steamIdTarget: string,
+    tradeOfferAccessToken?: string
+  ): Promise<TradeHoldDurations> {
+    const params: Record<string, string | number | boolean> = { steamid_target: steamIdTarget };
+    if (tradeOfferAccessToken) params.trade_offer_access_token = tradeOfferAccessToken;
+    const data = await this.request<{ response?: TradeHoldDurations }>(
+      "IEconService",
+      "GetTradeHoldDurations",
+      1,
+      params
+    );
+    return data.response ?? {};
+  }
+
+  async getTradeStatus(tradeId: string): Promise<{
+    trades: TradeHistoryTrade[];
+    descriptions: TradeOfferDescription[];
+  }> {
+    const data = await this.request<{
+      response?: { trades?: TradeHistoryTrade[]; descriptions?: TradeOfferDescription[] };
+    }>("IEconService", "GetTradeStatus", 1, { tradeid: tradeId, get_descriptions: true });
+    return {
+      trades: data.response?.trades ?? [],
+      descriptions: data.response?.descriptions ?? [],
+    };
+  }
+
+  async getAssetClassInfo(
+    appId: number,
+    classIds: string[],
+    language?: string
+  ): Promise<Record<string, unknown>> {
+    const params: Record<string, string | number | boolean> = {
+      appid: appId,
+      class_count: classIds.length,
+    };
+    classIds.forEach((id, i) => {
+      params[`classid${i}`] = id;
+    });
+    if (language) params.language = language;
+    const data = await this.request<{ result?: Record<string, unknown> }>(
+      "ISteamEconomy",
+      "GetAssetClassInfo",
+      1,
+      params
+    );
+    const { success: _success, ...rest } = data.result ?? {};
+    return rest;
+  }
+
+  async getMarketPriceOverview(
+    appId: number,
+    marketHashName: string,
+    currency: number
+  ): Promise<MarketPriceOverview> {
+    const url =
+      "https://steamcommunity.com/market/priceoverview/" +
+      `?appid=${appId}&currency=${currency}&market_hash_name=${encodeURIComponent(marketHashName)}`;
+    return this.fetchJson<MarketPriceOverview>(url, { retries: 1 });
+  }
+
+  async getCS2ServerStatus(): Promise<CS2ServerStatus> {
+    const data = await this.request<{ result?: CS2ServerStatus }>(
+      "ICSGOServers_730",
+      "GetGameServersStatus",
+      1
+    );
+    return data.result ?? {};
   }
 }

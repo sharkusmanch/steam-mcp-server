@@ -1,0 +1,131 @@
+{
+  "response": {
+    "total": 3183,
+    "publishedfiledetails": [
+      {
+        "result": 1,
+        "publishedfileid": "642446800",
+        "creator": "76561197960465342",
+        "creator_appid": 440,
+        "consumer_appid": 440,
+        "consumer_shortcutid": 0,
+        "filename": "",
+        "file_size": "83728076",
+        "preview_file_size": "265238",
+        "preview_url": "https://images.steamusercontent.com/ugc/312244334273678953/210C860D44D99CC94E5D34FB80135F71D15F89FA/",
+        "url": "",
+        "hcontent_file": "2411352752319077407",
+        "hcontent_preview": "312244334273678953",
+        "title": "The Hat Factory",
+        "short_description": "Payload map that takes place in the world famous factory of hats, Mann Co. Millinery in Poco Falls, Washington. The Red Team has been hired to guard the gift shop at the factory while routine maintenance is done on the death pit. It seems the gears are wea",
+        "time_created": 1457647022,
+        "time_updated": 1683004243,
+        "visibility": 0,
+        "flags": 136320512,
+        "workshop_file": false,
+        "workshop_accepted": false,
+        "show_subscribe_all": false,
+        "num_comments_public": 783,
+        "banned": false,
+        "ban_reason": "",
+        "banner": "76561197960265728",
+        "can_be_deleted": true,
+        "app_name": "Team Fortress 2",
+        "file_type": 0,
+        "can_subscribe": true,
+        "subscriptions": 21549,
+        "favorited": 1786,
+        "followers": 0,
+        "lifetime_subscriptions": 36385,
+        "lifetime_favorited": 1986,
+        "lifetime_followers": 0,
+        "lifetime_playtime": "0",
+        "lifetime_playtime_sessions": "0",
+        "views": 104643,
+        "num_children": 0,
+        "num_reports": 0,
+        "tags": [
+          {
+            "tag": "Payload",
+            "display_name": "Payload"
+          },
+          {
+            "tag": "Summer",
+            "display_name": "Summer"
+          }
+        ],
+        "language": 0,
+        "maybe_inappropriate_sex": false,
+        "maybe_inappropriate_violence": false,
+        "revision_change_number": "40",
+        "revision": 1,
+        "available_revisions": [
+          2
+        ],
+        "ban_text_check_result": 5
+      },
+      {
+        "result": 1,
+        "publishedfileid": "637052480",
+        "creator": "76561198007466271",
+        "creator_appid": 440,
+        "consumer_appid": 440,
+        "consumer_shortcutid": 0,
+        "filename": "",
+        "file_size": "1171916",
+        "preview_file_size": "150810",
+        "preview_url": "https://images.steamusercontent.com/ugc/313369601176992668/BB1CA0E714A37B1EBC2DA627E679D90058683F5B/",
+        "url": "",
+        "hcontent_file": "1914987453243224039",
+        "hcontent_preview": "313369601176992668",
+        "title": "koth_hatmans_maze",
+        "short_description": "This is a halloween themed KOTH maze map where there's capture point in the middle of the maze. This map is not meant for serious play, but for casual fun. Features: -Horseless Headless Horsemann hunting players within the maze -Skeleton's spawning from th",
+        "time_created": 1457015414,
+        "time_updated": 1457826095,
+        "visibility": 0,
+        "flags": 2102784,
+        "workshop_file": false,
+        "workshop_accepted": false,
+        "show_subscribe_all": false,
+        "num_comments_public": 11,
+        "banned": false,
+        "ban_reason": "",
+        "banner": "76561197960265728",
+        "can_be_deleted": true,
+        "app_name": "Team Fortress 2",
+        "file_type": 0,
+        "can_subscribe": true,
+        "subscriptions": 1617,
+        "favorited": 76,
+        "followers": 0,
+        "lifetime_subscriptions": 2258,
+        "lifetime_favorited": 95,
+        "lifetime_followers": 0,
+        "lifetime_playtime": "0",
+        "lifetime_playtime_sessions": "0",
+        "views": 2507,
+        "num_children": 0,
+        "num_reports": 0,
+        "tags": [
+          {
+            "tag": "Halloween",
+            "display_name": "Halloween"
+          },
+          {
+            "tag": "King of the Hill",
+            "display_name": "King of the Hill"
+          }
+        ],
+        "language": 0,
+        "maybe_inappropriate_sex": false,
+        "maybe_inappropriate_violence": false,
+        "revision_change_number": "0",
+        "revision": 1,
+        "available_revisions": [
+          2
+        ],
+        "ban_text_check_result": 0
+      }
+    ]
+  }
+}

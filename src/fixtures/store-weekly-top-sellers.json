@@ -1,0 +1,212 @@
+{
+  "response": {
+    "start_date": 1796083200,
+    "ranks": [
+      {
+        "rank": 1,
+        "appid": 2272360,
+        "item": {
+          "item_type": 0,
+          "id": 2272360,
+          "success": 1,
+          "visible": true,
+          "name": "Warhammer 40,000: Dawn of War IV",
+          "store_url_path": "app/2272360/Warhammer_40000_Dawn_of_War_IV",
+          "store_url_slug": "Warhammer_40000_Dawn_of_War_IV",
+          "appid": 2272360,
+          "type": 0,
+          "related_items": {
+            "demo_appid": [
+              5596210
+            ],
+            "demos": [
+              {
+                "appid": 5596210,
+                "show_above_purchase": true
+              }
+            ]
+          },
+          "categories": {
+            "supported_player_categoryids": [
+              2,
+              1,
+              49,
+              36,
+              9,
+              38
+            ],
+            "feature_categoryids": [
+              22,
+              29,
+              66,
+              67,
+              68,
+              69,
+              74,
+              78,
+              79,
+              80,
+              23,
+              62
+            ]
+          },
+          "basic_info": {
+            "short_description": "Return to the RTS series’ roots with deeply satisfying strategy gameplay. Take command of four unique Warhammer 40,000 factions, including the Adeptus Mechanicus in their series debut! Fight through 70+ epic campaign missions, as well as the replayable Last Stand, Skirmish and multiplayer modes.\r\n",
+            "publishers": [
+              {
+                "name": "Deep Silver",
+                "creator_clan_account_id": 4283115
+              }
+            ],
+            "developers": [
+              {
+                "name": "KING Art"
+              }
+            ],
+            "franchises": [
+              {
+                "name": "Warhammer",
+                "creator_clan_account_id": 34274830
+              }
+            ],
+            "first_franchise_clan_account_id": 34274830
+          },
+          "best_purchase_option": {
+            "packageid": 815160,
+            "purchase_option_name": "Warhammer 40,000: Dawn of War IV",
+            "final_price_in_cents": "5999",
+            "formatted_final_price": "$59.99",
+            "user_can_purchase_as_gift": true,
+            "hide_discount_pct_for_compliance": false,
+            "included_game_count": 1,
+            "must_purchase_as_set": false,
+            "package_group": "default",
+            "price_cannot_be_displayed_as_discount": false
+          }
+        },
+        "last_week_rank": 2,
+        "consecutive_weeks": 4
+      },
+      {
+        "rank": 2,
+        "appid": 578080,
+        "item": {
+          "item_type": 0,
+          "id": 578080,
+          "success": 1,
+          "visible": true,
+          "name": "PUBG: BATTLEGROUNDS",
+          "store_url_path": "app/578080/PUBG_BATTLEGROUNDS",
+          "store_url_slug": "PUBG_BATTLEGROUNDS",
+          "appid": 578080,
+          "type": 0,
+          "is_free": true,
+          "categories": {
+            "supported_player_categoryids": [
+              1,
+              49,
+              36
+            ],
+            "feature_categoryids": [
+              68,
+              69,
+              70,
+              15,
+              41,
+              42,
+              62
+            ],
+            "controller_categoryids": [
+              18
+            ]
+          },
+          "basic_info": {
+            "short_description": "PUBG: BATTLEGROUNDS, the high-stakes winner-take-all shooter that started the Battle Royale craze, is free-to-play! Drop into diverse maps, loot unique weapons and supplies, and survive in an ever-shrinking zone where every turn could be your last.",
+            "publishers": [
+              {
+                "name": "KRAFTON, Inc.",
+                "creator_clan_account_id": 44295939
+              }
+            ],
+            "developers": [
+              {
+                "name": "PUBG Corporation",
+                "creator_clan_account_id": 33973721
+              }
+            ],
+            "featured_creator_home_clan_account_ids": [
+              44295939
+            ],
+            "featured_creator_home_apps": [
+              {
+                "appid": 2456740
+              },
+              {
+                "appid": 1962700
+              },
+              {
+                "appid": 2229940
+              },
+              {
+                "appid": 1544020
+              }
+            ],
+            "featured_creator_home_first_app_reason": 4
+          }
+        },
+        "last_week_rank": 14,
+        "consecutive_weeks": 507
+      },
+      {
+        "rank": 3,
+        "appid": 4262460,
+        "item": {
+          "item_type": 0,
+          "id": 4262460,
+          "success": 1,
+          "visible": true,
+          "name": "ROB RUN",
+          "store_url_path": "app/4262460/ROB_RUN",
+          "store_url_slug": "ROB_RUN",
+          "appid": 4262460,
+          "type": 0,
+          "is_free": true,
+          "is_early_access": true,
+          "categories": {
+            "supported_player_categoryids": [
+              1,
+              20,
+              49,
+              36,
+              9,
+              38
+            ],
+            "feature_categoryids": [
+              35,
+              23,
+              62
+            ]
+          },
+          "basic_info": {
+            "short_description": "ROB RUN is a brutal crime sandbox featuring thousands of players. Rise above everyone through the grit, the grime, and the struggle. Break free and take yourself from squalor by any means.",
+            "publishers": [
+              {
+                "name": "Kefir",
+                "creator_clan_account_id": 44178935
+              }
+            ],
+            "developers": [
+              {
+                "name": "Kefir",
+                "creator_clan_account_id": 44178935
+              }
+            ]
+          }
+        },
+        "last_week_rank": 18,
+        "consecutive_weeks": 5
+      }
+    ],
+    "next_page_start": 3
+  }
+}

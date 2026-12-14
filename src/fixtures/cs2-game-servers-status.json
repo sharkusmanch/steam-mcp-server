@@ -1,0 +1,46 @@
+{
+  "result": {
+    "app": {
+      "version": 14201,
+      "timestamp": 1797207475,
+      "time": "Sun Dec 13 16:17:55 2026"
+    },
+    "services": {
+      "SessionsLogon": "normal",
+      "SteamCommunity": "normal",
+      "IEconItems": "offline",
+      "Leaderboards": "idle"
+    },
+    "datacenters": {
+      "Peru": {
+        "capacity": "full",
+        "load": "low"
+      },
+      "EU Frankfurt": {
+        "capacity": "full",
+        "load": "low"
+      },
+      "EU Vienna": {
+        "capacity": "full",
+        "load": "low"
+      }
+    },
+    "matchmaking": {
+      "scheduler": "normal",
+      "online_servers": 207404,
+      "online_players": 415502,
+      "searching_players": 9172,
+      "search_seconds_avg": 108
+    },
+    "perfectworld": {
+      "logon": {
+        "availability": "online",
+        "latency": "normal"
+      },
+      "purchase": {
+        "availability": "online",
+        "latency": "normal"
+      }
+    }
+  }
+}
