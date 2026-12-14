@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { createRequire } from "node:module";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -268,9 +269,15 @@ async function parallelMap<T, R>(
   return results;
 }
 
+// Report the published package version rather than a hardcoded one.
+// Resolves to the package root from both src/ and dist/.
+const { version: packageVersion } = createRequire(import.meta.url)(
+  "../package.json",
+) as { version: string };
+
 const server = new McpServer({
   name: "steam-mcp-server",
-  version: "1.0.0",
+  version: packageVersion,
 });
 
 // === Social Tools ===
