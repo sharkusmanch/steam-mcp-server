@@ -31,11 +31,15 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     version: options.version,
   });
 
-  server.tool(
+  server.registerTool(
     "get_player_summary",
-    "Get Steam player profile information including name, avatar, status, and current game",
     {
-      steam_id: steamIdSchema,
+      title: "Get Player Summary",
+      description: "Get Steam player profile information including name, avatar, status, and current game",
+      inputSchema: {
+        steam_id: steamIdSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id }) => {
       const players = await steam.getPlayerSummaries([getSteamId(steam_id)]);
@@ -48,18 +52,22 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_friends_list",
-    "Get a player's Steam friends list with names and relationship info. Use offset/limit to page through large lists.",
     {
-      steam_id: steamIdSchema,
-      include_info: z
-        .boolean()
-        .optional()
-        .default(true)
-        .describe("Include friend names and online status (default: true)"),
-      limit: limitSchema(100),
-      offset: offsetSchema,
+      title: "Get Friends List",
+      description: "Get a player's Steam friends list with names and relationship info. Use offset/limit to page through large lists.",
+      inputSchema: {
+        steam_id: steamIdSchema,
+        include_info: z
+          .boolean()
+          .optional()
+          .default(true)
+          .describe("Include friend names and online status (default: true)"),
+        limit: limitSchema(100),
+        offset: offsetSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id, include_info, limit, offset }) => {
       const friends = await steam.getFriendList(getSteamId(steam_id), include_info);
@@ -83,11 +91,15 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_steam_level",
-    "Get a player's Steam account level",
     {
-      steam_id: steamIdSchema,
+      title: "Get Steam Level",
+      description: "Get a player's Steam account level",
+      inputSchema: {
+        steam_id: steamIdSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id }) => {
       const level = await steam.getSteamLevel(getSteamId(steam_id));
@@ -97,15 +109,19 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "resolve_vanity_url",
-    "Convert a Steam vanity URL (custom profile name) to a 64-bit Steam ID",
     {
-      vanity_url: z
-        .string()
-        .min(1)
-        .max(32)
-        .describe("The vanity URL part (e.g., 'gaben' from steamcommunity.com/id/gaben)"),
+      title: "Resolve Vanity URL",
+      description: "Convert a Steam vanity URL (custom profile name) to a 64-bit Steam ID",
+      inputSchema: {
+        vanity_url: z
+          .string()
+          .min(1)
+          .max(32)
+          .describe("The vanity URL part (e.g., 'gaben' from steamcommunity.com/id/gaben)"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ vanity_url }) => {
       // Security: Validate vanity URL format
@@ -126,29 +142,33 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
 
   // === Library Tools ===
 
-  server.tool(
+  server.registerTool(
     "get_owned_games",
-    "Get games owned by a player with playtime statistics. Use limit/offset for pagination.",
     {
-      steam_id: steamIdSchema,
-      include_free_games: z
-        .boolean()
-        .optional()
-        .default(true)
-        .describe("Include free-to-play games"),
-      limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(200)
-        .optional()
-        .describe("Max games to return (default: all, max 200)"),
-      offset: offsetSchema,
-      sort_by: z
-        .enum(["playtime", "name", "recent"])
-        .optional()
-        .default("playtime")
-        .describe("Sort order: playtime (desc), name (asc), or recent (by 2-week playtime)"),
+      title: "Get Owned Games",
+      description: "Get games owned by a player with playtime statistics. Use limit/offset for pagination.",
+      inputSchema: {
+        steam_id: steamIdSchema,
+        include_free_games: z
+          .boolean()
+          .optional()
+          .default(true)
+          .describe("Include free-to-play games"),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe("Max games to return (default: all, max 200)"),
+        offset: offsetSchema,
+        sort_by: z
+          .enum(["playtime", "name", "recent"])
+          .optional()
+          .default("playtime")
+          .describe("Sort order: playtime (desc), name (asc), or recent (by 2-week playtime)"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id, include_free_games, limit, offset, sort_by }) => {
       const games = await steam.getOwnedGames(getSteamId(steam_id), true, include_free_games);
@@ -174,19 +194,23 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_recently_played",
-    "Get games played by a user in the last two weeks",
     {
-      steam_id: steamIdSchema,
-      count: z
-        .number()
-        .int()
-        .min(1)
-        .max(50)
-        .optional()
-        .default(10)
-        .describe("Maximum number of games to return (default 10, max 50)"),
+      title: "Get Recently Played",
+      description: "Get games played by a user in the last two weeks",
+      inputSchema: {
+        steam_id: steamIdSchema,
+        count: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .optional()
+          .default(10)
+          .describe("Maximum number of games to return (default 10, max 50)"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id, count }) => {
       const games = await steam.getRecentlyPlayedGames(getSteamId(steam_id), count);
@@ -194,11 +218,15 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_game_details",
-    "Get detailed information about a Steam game including description, price, and requirements",
     {
-      app_id: z.number().describe("Steam application ID"),
+      title: "Get Game Details",
+      description: "Get detailed information about a Steam game including description, price, and requirements",
+      inputSchema: {
+        app_id: z.number().describe("Steam application ID"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ app_id }) => {
       const details = await steam.getAppDetails(app_id);
@@ -213,14 +241,18 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
 
   // === Achievement & Stats Tools ===
 
-  server.tool(
+  server.registerTool(
     "get_achievements",
-    "Get a player's achievements for a specific game. Use offset/limit to page through games with many achievements.",
     {
-      steam_id: steamIdSchema,
-      app_id: z.number().int().positive().describe("Steam application ID"),
-      limit: limitSchema(50),
-      offset: offsetSchema,
+      title: "Get Achievements",
+      description: "Get a player's achievements for a specific game. Use offset/limit to page through games with many achievements.",
+      inputSchema: {
+        steam_id: steamIdSchema,
+        app_id: z.number().int().positive().describe("Steam application ID"),
+        limit: limitSchema(50),
+        offset: offsetSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id, app_id, limit, offset }) => {
       const result = await steam.getPlayerAchievements(getSteamId(steam_id), app_id);
@@ -242,12 +274,16 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_game_stats",
-    "Get a player's statistics for a specific game",
     {
-      steam_id: steamIdSchema,
-      app_id: z.number().describe("Steam application ID"),
+      title: "Get Game Stats",
+      description: "Get a player's statistics for a specific game",
+      inputSchema: {
+        steam_id: steamIdSchema,
+        app_id: z.number().describe("Steam application ID"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id, app_id }) => {
       const stats = await steam.getUserStatsForGame(getSteamId(steam_id), app_id);
@@ -257,11 +293,15 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_global_achievement_percentages",
-    "Get global achievement unlock percentages for a game",
     {
-      app_id: z.number().describe("Steam application ID"),
+      title: "Get Global Achievement Percentages",
+      description: "Get global achievement unlock percentages for a game",
+      inputSchema: {
+        app_id: z.number().describe("Steam application ID"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ app_id }) => {
       const achievements = await steam.getGlobalAchievementPercentages(app_id);
@@ -271,21 +311,25 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_perfect_games",
-    "Get games where the player has unlocked ALL achievements (100% completion). Scans the library (bounded by max_games); use offset/limit to page the results.",
     {
-      steam_id: steamIdSchema,
-      max_games: z
-        .number()
-        .int()
-        .min(1)
-        .max(1000)
-        .optional()
-        .default(500)
-        .describe("Max games to scan for achievements (default 500, max 1000)"),
-      limit: limitSchema(50),
-      offset: offsetSchema,
+      title: "Get Perfect Games",
+      description: "Get games where the player has unlocked ALL achievements (100% completion). Scans the library (bounded by max_games); use offset/limit to page the results.",
+      inputSchema: {
+        steam_id: steamIdSchema,
+        max_games: z
+          .number()
+          .int()
+          .min(1)
+          .max(1000)
+          .optional()
+          .default(500)
+          .describe("Max games to scan for achievements (default 500, max 1000)"),
+        limit: limitSchema(50),
+        offset: offsetSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id, max_games, limit, offset }) => {
       const id = getSteamId(steam_id);
@@ -337,18 +381,22 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_achievement_summary",
-    "Get a summary of achievement progress across all games or specific games",
     {
-      steam_id: steamIdSchema,
-      app_ids: z
-        .array(z.number().int().positive())
-        .max(50)
-        .optional()
-        .describe("Specific app IDs to check, max 50 (if omitted, checks recently played games)"),
-      limit: limitSchema(50),
-      offset: offsetSchema,
+      title: "Get Achievement Summary",
+      description: "Get a summary of achievement progress across all games or specific games",
+      inputSchema: {
+        steam_id: steamIdSchema,
+        app_ids: z
+          .array(z.number().int().positive())
+          .max(50)
+          .optional()
+          .describe("Specific app IDs to check, max 50 (if omitted, checks recently played games)"),
+        limit: limitSchema(50),
+        offset: offsetSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id, app_ids, limit, offset }) => {
       const id = getSteamId(steam_id);
@@ -401,38 +449,42 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
 
   // === Inventory Tools ===
 
-  server.tool(
+  server.registerTool(
     "get_inventory",
-    "Get a player's inventory for any game (requires public profile). Pass next_cursor from a previous call as start_assetid to fetch the next page.",
     {
-      steam_id: steamIdSchema,
-      app_id: z.number().int().positive().describe("Steam application ID (e.g., 753 for Steam, 730 for CS2)"),
-      context_id: z
-        .number()
-        .int()
-        .min(0)
-        .optional()
-        .default(2)
-        .describe("Context ID (usually 2 for most games, 6 for Steam community items)"),
-      limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(500)
-        .optional()
-        .default(50)
-        .describe("Max items to fetch per page (default 50, max 500)"),
-      count: z
-        .number()
-        .int()
-        .min(1)
-        .max(500)
-        .optional()
-        .describe("Deprecated alias for limit (kept for backward compatibility)"),
-      start_assetid: z
-        .string()
-        .optional()
-        .describe("Steam-native cursor: pass next_cursor from a previous page to continue"),
+      title: "Get Inventory",
+      description: "Get a player's inventory for any game (requires public profile). Pass next_cursor from a previous call as start_assetid to fetch the next page.",
+      inputSchema: {
+        steam_id: steamIdSchema,
+        app_id: z.number().int().positive().describe("Steam application ID (e.g., 753 for Steam, 730 for CS2)"),
+        context_id: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .default(2)
+          .describe("Context ID (usually 2 for most games, 6 for Steam community items)"),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .default(50)
+          .describe("Max items to fetch per page (default 50, max 500)"),
+        count: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe("Deprecated alias for limit (kept for backward compatibility)"),
+        start_assetid: z
+          .string()
+          .optional()
+          .describe("Steam-native cursor: pass next_cursor from a previous page to continue"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id, app_id, context_id, limit, count, start_assetid }) => {
       // The Steam inventory endpoint is cursor-based (start_assetid), not offset-based.
@@ -471,13 +523,17 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_tf2_inventory",
-    "Get a player's Team Fortress 2 inventory (via official API). Use offset/limit to page.",
     {
-      steam_id: steamIdSchema,
-      limit: limitSchema(50, 500),
-      offset: offsetSchema,
+      title: "Get TF2 Inventory",
+      description: "Get a player's Team Fortress 2 inventory (via official API). Use offset/limit to page.",
+      inputSchema: {
+        steam_id: steamIdSchema,
+        limit: limitSchema(50, 500),
+        offset: offsetSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id, limit, offset }) => {
       const all = await steam.getTF2Items(getSteamId(steam_id));
@@ -486,13 +542,17 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_csgo_inventory",
-    "Get a player's CS2/CSGO inventory (via official API). Use offset/limit to page.",
     {
-      steam_id: steamIdSchema,
-      limit: limitSchema(50, 500),
-      offset: offsetSchema,
+      title: "Get CS2/CSGO Inventory",
+      description: "Get a player's CS2/CSGO inventory (via official API). Use offset/limit to page.",
+      inputSchema: {
+        steam_id: steamIdSchema,
+        limit: limitSchema(50, 500),
+        offset: offsetSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id, limit, offset }) => {
       const all = await steam.getCSGOItems(getSteamId(steam_id));
@@ -501,13 +561,17 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_dota2_inventory",
-    "Get a player's Dota 2 inventory (via official API). Use offset/limit to page.",
     {
-      steam_id: steamIdSchema,
-      limit: limitSchema(50, 500),
-      offset: offsetSchema,
+      title: "Get Dota 2 Inventory",
+      description: "Get a player's Dota 2 inventory (via official API). Use offset/limit to page.",
+      inputSchema: {
+        steam_id: steamIdSchema,
+        limit: limitSchema(50, 500),
+        offset: offsetSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id, limit, offset }) => {
       const all = await steam.getDota2Items(getSteamId(steam_id));
@@ -518,18 +582,22 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
 
   // === Badge & Profile Tools ===
 
-  server.tool(
+  server.registerTool(
     "get_badges",
-    "Get a player's Steam badges with game names, XP, and level progression",
     {
-      steam_id: steamIdSchema,
-      include_game_names: z
-        .boolean()
-        .optional()
-        .default(true)
-        .describe("Include game names for game badges (default: true)"),
-      limit: limitSchema(50),
-      offset: offsetSchema,
+      title: "Get Badges",
+      description: "Get a player's Steam badges with game names, XP, and level progression",
+      inputSchema: {
+        steam_id: steamIdSchema,
+        include_game_names: z
+          .boolean()
+          .optional()
+          .default(true)
+          .describe("Include game names for game badges (default: true)"),
+        limit: limitSchema(50),
+        offset: offsetSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id, include_game_names, limit, offset }) => {
       const badges = await steam.getBadges(getSteamId(steam_id), include_game_names);
@@ -558,11 +626,15 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_player_bans",
-    "Check if a player has VAC bans, game bans, or trade bans",
     {
-      steam_id: steamIdSchema,
+      title: "Get Player Bans",
+      description: "Check if a player has VAC bans, game bans, or trade bans",
+      inputSchema: {
+        steam_id: steamIdSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id }) => {
       const bans = await steam.getPlayerBans([getSteamId(steam_id)]);
@@ -595,27 +667,31 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
 
   // === Game Info Tools ===
 
-  server.tool(
+  server.registerTool(
     "get_game_news",
-    "Get latest news and patch notes for a game",
     {
-      app_id: z.number().int().positive().describe("Steam application ID"),
-      count: z
-        .number()
-        .int()
-        .min(1)
-        .max(50)
-        .optional()
-        .default(5)
-        .describe("Number of news items to return (default 5, max 50)"),
-      max_length: z
-        .number()
-        .int()
-        .min(0)
-        .max(10000)
-        .optional()
-        .default(1000)
-        .describe("Max length of content (default 1000, 0 for full content)"),
+      title: "Get Game News",
+      description: "Get latest news and patch notes for a game",
+      inputSchema: {
+        app_id: z.number().int().positive().describe("Steam application ID"),
+        count: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .optional()
+          .default(5)
+          .describe("Number of news items to return (default 5, max 50)"),
+        max_length: z
+          .number()
+          .int()
+          .min(0)
+          .max(10000)
+          .optional()
+          .default(1000)
+          .describe("Max length of content (default 1000, 0 for full content)"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ app_id, count, max_length }) => {
       const news = await steam.getNewsForApp(app_id, count, max_length);
@@ -631,11 +707,15 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_player_count",
-    "Get the current number of players in a game",
     {
-      app_id: z.number().int().positive().describe("Steam application ID"),
+      title: "Get Player Count",
+      description: "Get the current number of players in a game",
+      inputSchema: {
+        app_id: z.number().int().positive().describe("Steam application ID"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ app_id }) => {
       const count = await steam.getNumberOfCurrentPlayers(app_id);
@@ -643,16 +723,20 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_game_schema",
-    "Get the achievement and stat schema for a game (names, descriptions, icons). Set include_details=false for just the counts.",
     {
-      app_id: z.number().int().positive().describe("Steam application ID"),
-      include_details: z
-        .boolean()
-        .optional()
-        .default(true)
-        .describe("Include full achievement/stat arrays (default true); false returns only counts"),
+      title: "Get Game Schema",
+      description: "Get the achievement and stat schema for a game (names, descriptions, icons). Set include_details=false for just the counts.",
+      inputSchema: {
+        app_id: z.number().int().positive().describe("Steam application ID"),
+        include_details: z
+          .boolean()
+          .optional()
+          .default(true)
+          .describe("Include full achievement/stat arrays (default true); false returns only counts"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ app_id, include_details }) => {
       const schema = await steam.getSchemaForGame(app_id);
@@ -672,13 +756,17 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
 
   // === Additional Profile Tools ===
 
-  server.tool(
+  server.registerTool(
     "get_user_groups",
-    "Get the Steam groups a player is a member of. Use offset/limit to page.",
     {
-      steam_id: steamIdSchema,
-      limit: limitSchema(50),
-      offset: offsetSchema,
+      title: "Get User Groups",
+      description: "Get the Steam groups a player is a member of. Use offset/limit to page.",
+      inputSchema: {
+        steam_id: steamIdSchema,
+        limit: limitSchema(50),
+        offset: offsetSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id, limit, offset }) => {
       const groups = await steam.getUserGroupList(getSteamId(steam_id));
@@ -687,17 +775,21 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_badge_progress",
-    "Get progress on community badge crafting (trading cards)",
     {
-      steam_id: steamIdSchema,
-      badge_id: z
-        .number()
-        .int()
-        .positive()
-        .optional()
-        .describe("Specific badge ID to check (omit for all badges)"),
+      title: "Get Badge Progress",
+      description: "Get progress on community badge crafting (trading cards)",
+      inputSchema: {
+        steam_id: steamIdSchema,
+        badge_id: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe("Specific badge ID to check (omit for all badges)"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id, badge_id }) => {
       const progress = await steam.getCommunityBadgeProgress(
@@ -708,12 +800,16 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "is_playing_shared_game",
-    "Check if a player is currently playing a game via Steam Family Sharing",
     {
-      steam_id: steamIdSchema,
-      app_id: z.number().describe("App ID of the game being played"),
+      title: "Is Playing Shared Game",
+      description: "Check if a player is currently playing a game via Steam Family Sharing",
+      inputSchema: {
+        steam_id: steamIdSchema,
+        app_id: z.number().describe("App ID of the game being played"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id, app_id }) => {
       const info = await steam.isPlayingSharedGame(getSteamId(steam_id), app_id);
@@ -726,16 +822,20 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
 
   // === Global Stats Tools ===
 
-  server.tool(
+  server.registerTool(
     "get_global_game_stats",
-    "Get global aggregated stats for a game (requires knowing stat names from schema)",
     {
-      app_id: z.number().int().positive().describe("Steam application ID"),
-      stat_names: z
-        .array(z.string().min(1).max(100))
-        .min(1)
-        .max(50)
-        .describe("Array of stat names to retrieve, max 50 (get from get_game_schema)"),
+      title: "Get Global Game Stats",
+      description: "Get global aggregated stats for a game (requires knowing stat names from schema)",
+      inputSchema: {
+        app_id: z.number().int().positive().describe("Steam application ID"),
+        stat_names: z
+          .array(z.string().min(1).max(100))
+          .min(1)
+          .max(50)
+          .describe("Array of stat names to retrieve, max 50 (get from get_game_schema)"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ app_id, stat_names }) => {
       const stats = await steam.getGlobalStatsForGame(app_id, stat_names);
@@ -745,13 +845,17 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
 
   // === App Discovery Tools ===
 
-  server.tool(
+  server.registerTool(
     "search_apps",
-    "Search for Steam apps by name. Uses Steam's relevance-ranked storefront search (returns roughly the top ~10 matches). Use offset/limit to page through them.",
     {
-      query: z.string().min(1).max(100).describe("Search query to match against app names"),
-      limit: limitSchema(25, 100),
-      offset: offsetSchema,
+      title: "Search Apps",
+      description: "Search for Steam apps by name. Uses Steam's relevance-ranked storefront search (returns roughly the top ~10 matches). Use offset/limit to page through them.",
+      inputSchema: {
+        query: z.string().min(1).max(100).describe("Search query to match against app names"),
+        limit: limitSchema(25, 100),
+        offset: offsetSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ query, limit, offset }) => {
       const { apps } = await steam.searchStore(query);
@@ -770,13 +874,17 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_servers_at_address",
-    "Get game servers running at a specific IP address",
     {
-      address: z.string().describe("IP address or IP:port to query (public IPs only)"),
-      limit: limitSchema(50),
-      offset: offsetSchema,
+      title: "Get Servers At Address",
+      description: "Get game servers running at a specific IP address",
+      inputSchema: {
+        address: z.string().describe("IP address or IP:port to query (public IPs only)"),
+        limit: limitSchema(50),
+        offset: offsetSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ address, limit, offset }) => {
       // Security: Validate IP address format and block private/internal ranges (SSRF protection)
@@ -797,12 +905,16 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "check_app_update",
-    "Check if a specific version of an app is up to date",
     {
-      app_id: z.number().int().positive().describe("Steam application ID"),
-      version: z.number().int().min(0).describe("Current version number to check"),
+      title: "Check App Update",
+      description: "Check if a specific version of an app is up to date",
+      inputSchema: {
+        app_id: z.number().int().positive().describe("Steam application ID"),
+        version: z.number().int().min(0).describe("Current version number to check"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ app_id, version }) => {
       const info = await steam.upToDateCheck(app_id, version);
@@ -817,18 +929,22 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
 
   // === Wishlist Tools ===
 
-  server.tool(
+  server.registerTool(
     "get_wishlist",
-    "Get a player's Steam wishlist with game names, priorities, and dates added",
     {
-      steam_id: steamIdSchema,
-      include_names: z
-        .boolean()
-        .optional()
-        .default(true)
-        .describe("Include game names (default: true)"),
-      limit: limitSchema(100),
-      offset: offsetSchema,
+      title: "Get Wishlist",
+      description: "Get a player's Steam wishlist with game names, priorities, and dates added",
+      inputSchema: {
+        steam_id: steamIdSchema,
+        include_names: z
+          .boolean()
+          .optional()
+          .default(true)
+          .describe("Include game names (default: true)"),
+        limit: limitSchema(100),
+        offset: offsetSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ steam_id, include_names, limit, offset }) => {
       const wishlist = await steam.getWishlist(getSteamId(steam_id), include_names);
@@ -854,11 +970,15 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_wishlist_item_count",
-    "Get the number of users who have a specific game on their wishlist",
     {
-      app_id: z.number().int().positive().describe("Steam application ID"),
+      title: "Get Wishlist Item Count",
+      description: "Get the number of users who have a specific game on their wishlist",
+      inputSchema: {
+        app_id: z.number().int().positive().describe("Steam application ID"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ app_id }) => {
       const count = await steam.getWishlistItemCount(app_id);
@@ -867,32 +987,36 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
   );
 
   // === Trade Tools ===
-  server.tool(
+  server.registerTool(
     "get_trade_offers",
-    "Get active trade offers with partner names. Requires API key with trade permissions.",
     {
-      get_sent: z
-        .boolean()
-        .optional()
-        .default(true)
-        .describe("Include sent trade offers"),
-      get_received: z
-        .boolean()
-        .optional()
-        .default(true)
-        .describe("Include received trade offers"),
-      active_only: z
-        .boolean()
-        .optional()
-        .default(true)
-        .describe("Only return active (pending) offers"),
-      include_partner_names: z
-        .boolean()
-        .optional()
-        .default(true)
-        .describe("Include partner names (default: true)"),
-      limit: limitSchema(50),
-      offset: offsetSchema,
+      title: "Get Trade Offers",
+      description: "Get active trade offers with partner names. Requires API key with trade permissions.",
+      inputSchema: {
+        get_sent: z
+          .boolean()
+          .optional()
+          .default(true)
+          .describe("Include sent trade offers"),
+        get_received: z
+          .boolean()
+          .optional()
+          .default(true)
+          .describe("Include received trade offers"),
+        active_only: z
+          .boolean()
+          .optional()
+          .default(true)
+          .describe("Only return active (pending) offers"),
+        include_partner_names: z
+          .boolean()
+          .optional()
+          .default(true)
+          .describe("Include partner names (default: true)"),
+        limit: limitSchema(50),
+        offset: offsetSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ get_sent, get_received, active_only, include_partner_names, limit, offset }) => {
       const offers = await steam.getTradeOffers(get_sent, get_received, active_only);
@@ -954,10 +1078,14 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_trade_offers_summary",
-    "Get a summary of pending trade offers (counts only). Requires API key with trade permissions.",
-    {},
+    {
+      title: "Get Trade Offers Summary",
+      description: "Get a summary of pending trade offers (counts only). Requires API key with trade permissions.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
     withErrorHandling(async () => {
       const summary = await steam.getTradeOffersSummary();
       return jsonResult({
@@ -971,28 +1099,32 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_trade_history",
-    "Get completed trade history with partner names. Requires API key with trade permissions.",
     {
-      max_trades: z
-        .number()
-        .min(1)
-        .max(100)
-        .optional()
-        .default(30)
-        .describe("Maximum number of trades to return (default 30, max 100)"),
-      include_failed: z
-        .boolean()
-        .optional()
-        .default(false)
-        .describe("Include failed/rolled-back trades"),
-      include_partner_names: z
-        .boolean()
-        .optional()
-        .default(true)
-        .describe("Include partner names (default: true)"),
-      offset: offsetSchema,
+      title: "Get Trade History",
+      description: "Get completed trade history with partner names. Requires API key with trade permissions.",
+      inputSchema: {
+        max_trades: z
+          .number()
+          .min(1)
+          .max(100)
+          .optional()
+          .default(30)
+          .describe("Maximum number of trades to return (default 30, max 100)"),
+        include_failed: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Include failed/rolled-back trades"),
+        include_partner_names: z
+          .boolean()
+          .optional()
+          .default(true)
+          .describe("Include partner names (default: true)"),
+        offset: offsetSchema,
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ max_trades, include_failed, include_partner_names, offset }) => {
       // GetTradeHistory has no offset param, so fetch a superset (offset + page) and
@@ -1040,11 +1172,15 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_trade_offer",
-    "Get details of a specific trade offer by ID. Requires API key with trade permissions.",
     {
-      trade_offer_id: z.string().min(1).describe("The trade offer ID to look up"),
+      title: "Get Trade Offer",
+      description: "Get details of a specific trade offer by ID. Requires API key with trade permissions.",
+      inputSchema: {
+        trade_offer_id: z.string().min(1).describe("The trade offer ID to look up"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ trade_offer_id }) => {
       const offer = await steam.getTradeOffer(trade_offer_id);

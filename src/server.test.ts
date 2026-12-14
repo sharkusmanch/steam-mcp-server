@@ -27,6 +27,22 @@ describe("createServer", () => {
     expect(tools.map((x) => x.name).sort()).toEqual([...TOOL_NAMES].sort());
   });
 
+  it("gives every tool a title and read-only, open-world annotations", async () => {
+    const t = await connectTestClient({});
+    close = t.close;
+    const { tools } = await t.client.listTools();
+    expect(tools).toHaveLength(TOOL_NAMES.length);
+    for (const tool of tools) {
+      expect(tool.title, tool.name).toBeTruthy();
+      expect(tool.annotations?.readOnlyHint, tool.name).toBe(true);
+      expect(tool.annotations?.openWorldHint, tool.name).toBe(true);
+    }
+    const titles = new Map(tools.map((x) => [x.name, x.title]));
+    expect(titles.get("resolve_vanity_url")).toBe("Resolve Vanity URL");
+    expect(titles.get("get_csgo_inventory")).toBe("Get CS2/CSGO Inventory");
+    expect(titles.get("get_dota2_inventory")).toBe("Get Dota 2 Inventory");
+  });
+
   it("uses the default steam id when none is given", async () => {
     const getSteamLevel = vi.fn(async () => 42);
     const t = await connectTestClient({ getSteamLevel });
