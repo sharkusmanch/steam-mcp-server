@@ -1,0 +1,168 @@
+{
+  "specials": {
+    "id": "cat_specials",
+    "name": "Specials",
+    "items": [
+      {
+        "id": 5275590,
+        "type": 0,
+        "name": "Dirt Town",
+        "discounted": true,
+        "discount_percent": 20,
+        "original_price": 2499,
+        "final_price": 1999,
+        "currency": "USD",
+        "large_capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5275590/6b3fb8889b7b02b2291d818b4983a43496c45fa7/capsule_616x353.jpg?t=1796392453",
+        "small_capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5275590/4b6066e0bd584f3e24711e3f3910f18bf3964b27/capsule_184x69.jpg?t=1796392453",
+        "windows_available": true,
+        "mac_available": true,
+        "linux_available": false,
+        "streamingvideo_available": false,
+        "discount_expiration": 1797616835,
+        "header_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5275590/d94a07a1f6798bd0dfda188926617b9156889f25/header.jpg?t=1796392453"
+      },
+      {
+        "id": 3156770,
+        "type": 0,
+        "name": "Witchfire",
+        "discounted": true,
+        "discount_percent": 30,
+        "original_price": 3999,
+        "final_price": 2799,
+        "currency": "USD",
+        "large_capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3156770/8889ff200d38801631d89de4f2bb2bfa18c130be/capsule_616x353.jpg?t=1796999425",
+        "small_capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3156770/8534175074606b4c36191d3446d10d5e377dc6c3/capsule_184x69.jpg?t=1796999425",
+        "windows_available": true,
+        "mac_available": false,
+        "linux_available": false,
+        "streamingvideo_available": false,
+        "discount_expiration": 1797469200,
+        "header_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3156770/3e222a764e93b6f5c10d114a8a82d71f221a7cd9/header.jpg?t=1796999425",
+        "controller_support": "full"
+      }
+    ]
+  },
+  "coming_soon": {
+    "id": "cat_comingsoon",
+    "name": "Coming Soon",
+    "items": [
+      {
+        "id": 5849240,
+        "type": 0,
+        "name": "Happy Dumplings Demo",
+        "discounted": false,
+        "discount_percent": 0,
+        "original_price": null,
+        "final_price": 0,
+        "currency": "USD",
+        "large_capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5849240/b216319932c510d07da58ff19b85b36627d42e03/capsule_616x353.jpg?t=1796900809",
+        "small_capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5849240/382b4d2186be01d613f4f2e50f2c1d7220577e57/capsule_184x69.jpg?t=1796900809",
+        "windows_available": true,
+        "mac_available": false,
+        "linux_available": false,
+        "streamingvideo_available": false,
+        "header_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5849240/726ecd645845c0b36627044e041f73bc6344ef2f/header.jpg?t=1796900809"
+      },
+      {
+        "id": 5322740,
+        "type": 0,
+        "name": "Garbage Payday",
+        "discounted": false,
+        "discount_percent": 0,
+        "original_price": null,
+        "final_price": 0,
+        "currency": "USD",
+        "large_capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5322740/e8b72b84c7683b7af76cdd4f1ca2c70c2c1fe939/capsule_616x353.jpg?t=1797104701",
+        "small_capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5322740/eda9ab3ee138e1b8d6b5c0aad316b38c27f06769/capsule_184x69.jpg?t=1797104701",
+        "windows_available": true,
+        "mac_available": false,
+        "linux_available": false,
+        "streamingvideo_available": false,
+        "header_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5322740/cb03047b4298b182eb382c70d7aee1065fb22cbf/header.jpg?t=1797104701"
+      }
+    ]
+  },
+  "top_sellers": {
+    "id": "cat_topsellers",
+    "name": "Top Sellers",
+    "items": [
+      {
+        "id": 4165890,
+        "type": 0,
+        "name": "Steam Frame",
+        "discounted": false,
+        "discount_percent": 0,
+        "original_price": 105900,
+        "final_price": 105900,
+        "currency": "USD",
+        "large_capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/4165890/6bd6853f3271dd0c2ed557d7cc9c04506711462f/capsule_616x353.jpg?t=1793923703",
+        "small_capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/4165890/ff419e630df3ddfb340afe92faa5db512e7ea56b/capsule_184x69.jpg?t=1793923703",
+        "windows_available": true,
+        "mac_available": true,
+        "linux_available": true,
+        "streamingvideo_available": false,
+        "header_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/4165890/866449b5fb3696b4c869e954c1e98d1e19df0721/header.jpg?t=1793923703"
+      },
+      {
+        "id": 4165890,
+        "type": 0,
+        "name": "Steam Frame",
+        "discounted": false,
+        "discount_percent": 0,
+        "original_price": 105900,
+        "final_price": 105900,
+        "currency": "USD",
+        "large_capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/4165890/6bd6853f3271dd0c2ed557d7cc9c04506711462f/capsule_616x353.jpg?t=1793923703",
+        "small_capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/4165890/ff419e630df3ddfb340afe92faa5db512e7ea56b/capsule_184x69.jpg?t=1793923703",
+        "windows_available": true,
+        "mac_available": true,
+        "linux_available": true,
+        "streamingvideo_available": false,
+        "header_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/4165890/866449b5fb3696b4c869e954c1e98d1e19df0721/header.jpg?t=1793923703"
+      }
+    ]
+  },
+  "new_releases": {
+    "id": "cat_newreleases",
+    "name": "New Releases",
+    "items": [
+      {
+        "id": 5607470,
+        "type": 0,
+        "name": "My Summer, Your Silence",
+        "discounted": false,
+        "discount_percent": 0,
+        "original_price": 399,
+        "final_price": 399,
+        "currency": "USD",
+        "large_capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5607470/6b5255fe00ad052ad05414061bf1c4643ab04b53/capsule_616x353.jpg?t=1797206841",
+        "small_capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5607470/2773ea5dcb7618c184e23659defda2463575c6d0/capsule_184x69.jpg?t=1797206841",
+        "windows_available": true,
+        "mac_available": true,
+        "linux_available": false,
+        "streamingvideo_available": false,
+        "header_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5607470/6d45f307e1139846665578fa5632cfa123a7f8d8/header.jpg?t=1797206841"
+      },
+      {
+        "id": 3633500,
+        "type": 0,
+        "name": "Mystic Cleaver",
+        "discounted": true,
+        "discount_percent": 15,
+        "original_price": 199,
+        "final_price": 169,
+        "currency": "USD",
+        "large_capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3633500/0b5322ed10c92f81c29f38a599e5b7558061891d/capsule_616x353.jpg?t=1797206412",
+        "small_capsule_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3633500/60834858676dbce34e279fd9f7dd17d26920e78b/capsule_184x69.jpg?t=1797206412",
+        "windows_available": true,
+        "mac_available": false,
+        "linux_available": false,
+        "streamingvideo_available": false,
+        "discount_expiration": 1798394411,
+        "header_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3633500/58e91929d739eb2830d65b7701c8c94b1a7d22af/header.jpg?t=1797206412",
+        "controller_support": "full"
+      }
+    ]
+  },
+  "status": 1
+}

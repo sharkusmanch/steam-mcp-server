@@ -1,0 +1,37 @@
+{
+  "response": {
+    "last_update": 1797207099,
+    "ranks": [
+      {
+        "rank": 1,
+        "appid": 730,
+        "concurrent_in_game": 569290,
+        "peak_in_game": 1314847
+      },
+      {
+        "rank": 2,
+        "appid": 2694490,
+        "concurrent_in_game": 473394,
+        "peak_in_game": 682105
+      },
+      {
+        "rank": 3,
+        "appid": 570,
+        "concurrent_in_game": 437637,
+        "peak_in_game": 967392
+      },
+      {
+        "rank": 4,
+        "appid": 4262460,
+        "concurrent_in_game": 295956,
+        "peak_in_game": 448701
+      },
+      {
+        "rank": 5,
+        "appid": 1422450,
+        "concurrent_in_game": 183663,
+        "peak_in_game": 219638
+      }
+    ]
+  }
+}

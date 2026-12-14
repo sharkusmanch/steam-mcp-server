@@ -1,0 +1,37 @@
+{
+  "response": {
+    "rollup_date": 1797033600,
+    "ranks": [
+      {
+        "rank": 1,
+        "appid": 730,
+        "last_week_rank": 1,
+        "peak_in_game": 1357366
+      },
+      {
+        "rank": 2,
+        "appid": 578080,
+        "last_week_rank": 3,
+        "peak_in_game": 882967
+      },
+      {
+        "rank": 3,
+        "appid": 570,
+        "last_week_rank": 2,
+        "peak_in_game": 942089
+      },
+      {
+        "rank": 4,
+        "appid": 431960,
+        "last_week_rank": 4,
+        "peak_in_game": 120119
+      },
+      {
+        "rank": 5,
+        "appid": 2694490,
+        "last_week_rank": 101,
+        "peak_in_game": 629372
+      }
+    ]
+  }
+}

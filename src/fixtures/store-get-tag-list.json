@@ -1,0 +1,83 @@
+{
+  "response": {
+    "version_hash": "711684454",
+    "tags": [
+      {
+        "tagid": 19,
+        "name": "Action"
+      },
+      {
+        "tagid": 113,
+        "name": "Free to Play"
+      },
+      {
+        "tagid": 122,
+        "name": "RPG"
+      },
+      {
+        "tagid": 1663,
+        "name": "FPS"
+      },
+      {
+        "tagid": 1684,
+        "name": "Fantasy"
+      },
+      {
+        "tagid": 1695,
+        "name": "Open World"
+      },
+      {
+        "tagid": 1697,
+        "name": "Third Person"
+      },
+      {
+        "tagid": 1774,
+        "name": "Shooter"
+      },
+      {
+        "tagid": 3839,
+        "name": "First-Person"
+      },
+      {
+        "tagid": 3859,
+        "name": "Multiplayer"
+      },
+      {
+        "tagid": 4026,
+        "name": "Difficult"
+      },
+      {
+        "tagid": 4136,
+        "name": "Funny"
+      },
+      {
+        "tagid": 4155,
+        "name": "Class-Based"
+      },
+      {
+        "tagid": 4182,
+        "name": "Singleplayer"
+      },
+      {
+        "tagid": 4231,
+        "name": "Action RPG"
+      },
+      {
+        "tagid": 4604,
+        "name": "Dark Fantasy"
+      },
+      {
+        "tagid": 5711,
+        "name": "Team-Based"
+      },
+      {
+        "tagid": 29482,
+        "name": "Souls-like"
+      },
+      {
+        "tagid": 620519,
+        "name": "Hero Shooter"
+      }
+    ]
+  }
+}

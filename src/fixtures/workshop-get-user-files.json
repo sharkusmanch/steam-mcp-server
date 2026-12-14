@@ -1,0 +1,62 @@
+{
+  "response": {
+    "total": 1,
+    "startindex": 1,
+    "publishedfiledetails": [
+      {
+        "result": 1,
+        "publishedfileid": "692085031",
+        "creator": "76561198104867238",
+        "creator_appid": 765,
+        "consumer_appid": 765,
+        "consumer_shortcutid": 0,
+        "filename": "GabenExploits",
+        "file_size": "8192",
+        "preview_file_size": "4510",
+        "file_url": "https://cdn.steamusercontent.com/ugc/487892961318188901/052D754D19A794284A8D5BCB6F8275FB935DE15D/",
+        "preview_url": "https://images.steamusercontent.com/ugc/199679081563588542/477BA78453C0C05471D09DC069749DF2F661084C/",
+        "url": "",
+        "hcontent_file": "487892961318188901",
+        "hcontent_preview": "199679081563588542",
+        "title": "GABEN EXPLOITS",
+        "short_description": "Memes",
+        "time_created": 1464374182,
+        "time_updated": 1465487674,
+        "visibility": 0,
+        "flags": 1536,
+        "workshop_file": false,
+        "workshop_accepted": false,
+        "show_subscribe_all": false,
+        "num_comments_public": 60,
+        "banned": false,
+        "ban_reason": "",
+        "banner": "76561197960265728",
+        "can_be_deleted": true,
+        "app_name": "Greenlight",
+        "file_type": 0,
+        "can_subscribe": true,
+        "image_width": 250,
+        "image_height": 250,
+        "num_children": 0,
+        "tags": [
+          {
+            "tag": "Horror",
+            "display_name": "Horror"
+          }
+        ],
+        "kvtags": [
+          {
+            "key": "twitter",
+            "value": ""
+          }
+        ],
+        "language": 0,
+        "maybe_inappropriate_sex": false,
+        "maybe_inappropriate_violence": false,
+        "revision_change_number": "0",
+        "revision": 1,
+        "ban_text_check_result": 0
+      }
+    ]
+  }
+}
