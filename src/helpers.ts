@@ -134,6 +134,13 @@ export const steamIdSchema = z
   .optional()
   .describe("64-bit Steam ID (optional if STEAM_ID env var is set)");
 
+export const languageSchema = z
+  .string()
+  .regex(/^[a-z_]+$/, "Must be a lowercase Steam language name, e.g. english")
+  .optional()
+  .default("english")
+  .describe("Steam language name for localized text (default english)");
+
 // Helper to convert persona state to readable string
 export function getPersonaState(state: number): string {
   const states: Record<number, string> = {

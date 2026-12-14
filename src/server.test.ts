@@ -106,6 +106,33 @@ describe("get_perfect_games", () => {
     expect(json.note).toBeUndefined();
   });
 
+  it("does not request a language for achievement scans", async () => {
+    const getPlayerAchievements = vi.fn(async () => ach([1]));
+    const t = await connectTestClient({
+      getOwnedGames: vi.fn(async () => [game(1, 10)]),
+      getPlayerAchievements,
+    });
+    close = t.close;
+    await t.callTool("get_perfect_games");
+    expect(getPlayerAchievements.mock.calls[0]).toHaveLength(2);
+  });
+
+  it("passes language to get_achievements and get_game_schema", async () => {
+    const getPlayerAchievements = vi.fn(async () => ach([1]));
+    const getSchemaForGame = vi.fn(async () => ({ gameName: "G", gameVersion: "1" }));
+    const t = await connectTestClient({ getPlayerAchievements, getSchemaForGame });
+    close = t.close;
+    const sid = "76561198000000000";
+    await t.callTool("get_achievements", { steam_id: sid, app_id: 1 });
+    await t.callTool("get_achievements", { steam_id: sid, app_id: 1, language: "german" });
+    await t.callTool("get_game_schema", { app_id: 1 });
+    await t.callTool("get_game_schema", { app_id: 1, language: "french" });
+    expect(getPlayerAchievements.mock.calls.map((c) => (c as unknown[])[2])).toEqual(["english", "german"]);
+    expect(getSchemaForGame.mock.calls.map((c) => (c as unknown[])[1])).toEqual(["english", "french"]);
+    const bad = await t.callTool("get_achievements", { steam_id: sid, app_id: 1, language: "De-1" });
+    expect(bad.isError).toBe(true);
+  });
+
   it("scans the most-played games first and reports truncation", async () => {
     const getPlayerAchievements = vi.fn(async () => ach([1]));
     const t = await connectTestClient({

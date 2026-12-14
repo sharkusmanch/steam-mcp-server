@@ -6,6 +6,7 @@ import {
   isValidVanityUrl,
   isValidServerAddress,
   steamIdSchema,
+  languageSchema,
   getPersonaState,
   accountIdToSteamId,
   paginate,
@@ -264,11 +265,12 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         app_id: z.number().int().positive().describe("Steam application ID"),
         limit: limitSchema(50),
         offset: offsetSchema,
+        language: languageSchema,
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    withErrorHandling(async ({ steam_id, app_id, limit, offset }) => {
-      const result = await steam.getPlayerAchievements(getSteamId(steam_id), app_id);
+    withErrorHandling(async ({ steam_id, app_id, limit, offset, language }) => {
+      const result = await steam.getPlayerAchievements(getSteamId(steam_id), app_id, language);
       const { page, total, returned, has_more } = paginate(
         result.achievements ?? [],
         offset,
@@ -762,11 +764,12 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
           .optional()
           .default(true)
           .describe("Include full achievement/stat arrays (default true); false returns only counts"),
+        language: languageSchema,
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    withErrorHandling(async ({ app_id, include_details }) => {
-      const schema = await steam.getSchemaForGame(app_id);
+    withErrorHandling(async ({ app_id, include_details, language }) => {
+      const schema = await steam.getSchemaForGame(app_id, language);
       if (!schema) {
         return { content: [{ type: "text", text: "Game schema not found" }] };
       }

@@ -602,14 +602,17 @@ export class SteamClient {
 
   async getPlayerAchievements(
     steamId: string,
-    appId: number
+    appId: number,
+    language?: string
   ): Promise<PlayerAchievements> {
-    const data = await this.request<{
-      playerstats: PlayerAchievements;
-    }>("ISteamUserStats", "GetPlayerAchievements", 1, {
+    const params: Record<string, string | number | boolean> = {
       steamid: steamId,
       appid: appId,
-    });
+    };
+    if (language) params.l = language;
+    const data = await this.request<{
+      playerstats: PlayerAchievements;
+    }>("ISteamUserStats", "GetPlayerAchievements", 1, params);
     return data.playerstats;
   }
 
@@ -746,12 +749,12 @@ export class SteamClient {
     return data.response.player_count;
   }
 
-  async getSchemaForGame(appId: number): Promise<GameSchema | null> {
+  async getSchemaForGame(appId: number, language?: string): Promise<GameSchema | null> {
+    const params: Record<string, string | number | boolean> = { appid: appId };
+    if (language) params.l = language;
     const data = await this.request<{
       game: GameSchema;
-    }>("ISteamUserStats", "GetSchemaForGame", 2, {
-      appid: appId,
-    });
+    }>("ISteamUserStats", "GetSchemaForGame", 2, params);
     return data.game ?? null;
   }
 

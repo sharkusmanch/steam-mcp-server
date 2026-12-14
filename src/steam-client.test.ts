@@ -599,6 +599,14 @@ describe("SteamClient", () => {
       const url = expectApiCall("/ISteamUserStats/GetPlayerAchievements/v1/");
       expect(url.searchParams.get("steamid")).toBe(STEAMID);
       expect(url.searchParams.get("appid")).toBe("440");
+      expect(url.searchParams.has("l")).toBe(false);
+    });
+
+    it("sends l when a language is given", async () => {
+      respondWith({ playerstats: { achievements: [] } });
+      await client.getPlayerAchievements(STEAMID, 440, "german");
+      const url = expectApiCall("/ISteamUserStats/GetPlayerAchievements/v1/");
+      expect(url.searchParams.get("l")).toBe("german");
     });
   });
 
@@ -724,6 +732,14 @@ describe("SteamClient", () => {
       expect(await client.getSchemaForGame(440)).toEqual(game);
       const url = expectApiCall("/ISteamUserStats/GetSchemaForGame/v2/");
       expect(url.searchParams.get("appid")).toBe("440");
+      expect(url.searchParams.has("l")).toBe(false);
+    });
+
+    it("sends l when a language is given", async () => {
+      respondWith({ game: {} });
+      await client.getSchemaForGame(440, "french");
+      const url = expectApiCall("/ISteamUserStats/GetSchemaForGame/v2/");
+      expect(url.searchParams.get("l")).toBe("french");
     });
 
     it("returns null when game is missing", async () => {
