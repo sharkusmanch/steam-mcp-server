@@ -293,4 +293,77 @@ describe("get_owned_games", () => {
     expect(json.returned).toBe(50);
     expect(json.has_more).toBe(false);
   });
+
+  describe("task 8 tool behaviour", () => {
+    it("rejects a non-numeric start_assetid for get_inventory", async () => {
+      const getInventory = vi.fn();
+      const t = await connectTestClient({ getInventory });
+      close = t.close;
+      const res = await t.callTool("get_inventory", {
+        steam_id: "76561198000000000",
+        app_id: 730,
+        start_assetid: "abc",
+      });
+      expect(res.isError).toBe(true);
+      expect(getInventory).not.toHaveBeenCalled();
+    });
+
+    it("keeps get_trade_offer output fields unchanged", async () => {
+      const offer = {
+        tradeofferid: "99",
+        accountid_other: 1234,
+        message: "hi",
+        trade_offer_state: 2,
+        items_to_give: [{ assetid: "1" }],
+        items_to_receive: [],
+        is_our_offer: true,
+        time_created: 1700000000,
+        time_updated: 1700000100,
+        expiration_time: 1700000200,
+      };
+      const t = await connectTestClient({ getTradeOffer: async () => ({ offer, descriptions: [] }) });
+      close = t.close;
+      const res = await t.callTool("get_trade_offer", { trade_offer_id: "99" });
+      expect(res.isError).toBe(false);
+      expect(res.json).toEqual({
+        offer_id: "99",
+        partner_account_id: 1234,
+        message: "hi",
+        state: "Active",
+        items_to_give: [{ assetid: "1" }],
+        items_to_receive: [],
+        is_our_offer: true,
+        created: "2023-11-14T22:13:20.000Z",
+        updated: "2023-11-14T22:15:00.000Z",
+        expires: "2023-11-14T22:16:40.000Z",
+      });
+    });
+
+    it("reports a missing trade offer", async () => {
+      const t = await connectTestClient({ getTradeOffer: async () => null });
+      close = t.close;
+      const res = await t.callTool("get_trade_offer", { trade_offer_id: "99" });
+      expect(res.text).toBe("Trade offer not found");
+    });
+
+    it("surfaces truncated trade-offer paging", async () => {
+      const t = await connectTestClient({
+        getTradeOffers: async () => ({ trade_offers_sent: [], truncated: true }),
+      });
+      close = t.close;
+      const res = await t.callTool("get_trade_offers", { include_partner_names: false });
+      expect(res.json.truncated).toBe(true);
+      expect(res.json.note).toBe(
+        "Steam has more trade offers than this server pages through (10 pages); counts may be incomplete."
+      );
+    });
+
+    it("omits the note when trade-offer paging is complete", async () => {
+      const t = await connectTestClient({ getTradeOffers: async () => ({}) });
+      close = t.close;
+      const res = await t.callTool("get_trade_offers", { include_partner_names: false });
+      expect(res.json.truncated).toBe(false);
+      expect(res.json.note).toBeUndefined();
+    });
+  });
 });

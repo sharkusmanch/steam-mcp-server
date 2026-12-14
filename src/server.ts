@@ -1104,6 +1104,12 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
         returned: page.length,
         offset,
         has_more: offset + page.length < total,
+        truncated: offers.truncated ?? false,
+        ...(offers.truncated
+          ? {
+              note: "Steam has more trade offers than this server pages through (10 pages); counts may be incomplete.",
+            }
+          : {}),
         offers: page,
       });
     })

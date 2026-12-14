@@ -1094,7 +1094,7 @@ describe("SteamClient", () => {
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
-    it("URL-encodes inventory query values", async () => {
+    it("builds the inventory URL path and query params", async () => {
       respondWith({ assets: [], descriptions: [], total_inventory_count: 0, success: 1 });
       await client.getInventory(STEAMID, 730, 2, 50, "12345");
       const url = new URL(mockFetch.mock.calls[0][0] as string);
@@ -1129,6 +1129,29 @@ describe("SteamClient", () => {
       const result = await client.getTradeOffers();
       expect(mockFetch).toHaveBeenCalledTimes(10);
       expect(result.trade_offers_sent).toHaveLength(10);
+      expect(result.truncated).toBe(true);
+    });
+
+    it("does not flag truncation when paging ends naturally", async () => {
+      respondWith({ response: { trade_offers_sent: [], next_cursor: 0 } });
+      expect((await client.getTradeOffers()).truncated).toBeUndefined();
+    });
+
+    it("sends the same time_historical_cutoff on every page", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2024-01-01T00:00:00Z"));
+      mockFetch
+        .mockImplementationOnce(async () => {
+          vi.setSystemTime(new Date("2024-01-01T00:00:30Z"));
+          return { ok: true, json: async () => ({ response: { next_cursor: 3 } }) };
+        })
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ response: {} }) });
+      await client.getTradeOffers();
+      const cutoffs = mockFetch.mock.calls.map((c) =>
+        new URL(c[0] as string).searchParams.get("time_historical_cutoff")
+      );
+      expect(cutoffs).toEqual(["1704067200", "1704067200"]);
+      vi.useRealTimers();
     });
   });
 

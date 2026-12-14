@@ -403,6 +403,7 @@ export interface TradeOffersResponse {
   trade_offers_sent?: TradeOffer[];
   trade_offers_received?: TradeOffer[];
   next_cursor?: number;
+  truncated?: boolean;
 }
 
 export interface TradeOffersSummary {
@@ -966,6 +967,7 @@ export class SteamClient {
     activeOnly = true
   ): Promise<TradeOffersResponse> {
     const result: TradeOffersResponse = {};
+    const cutoff = Math.floor(Date.now() / 1000);
     let cursor: number | undefined;
     for (let page = 0; page < MAX_TRADE_OFFER_PAGES; page++) {
       const data = await this.request<{
@@ -975,7 +977,7 @@ export class SteamClient {
         get_received_offers: getReceivedOffers,
         active_only: activeOnly,
         get_descriptions: false,
-        time_historical_cutoff: Math.floor(Date.now() / 1000),
+        time_historical_cutoff: cutoff,
         ...(cursor ? { cursor } : {}),
       });
       const response = data.response ?? {};
@@ -989,6 +991,10 @@ export class SteamClient {
         ];
       }
       if (!response.next_cursor) break;
+      if (page === MAX_TRADE_OFFER_PAGES - 1) {
+        result.truncated = true;
+        break;
+      }
       cursor = response.next_cursor;
     }
     return result;
