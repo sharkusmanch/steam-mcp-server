@@ -1,5 +1,7 @@
 const STEAM_API_BASE = "https://api.steampowered.com";
 const APP_NAMES_CHUNK_SIZE = 100;
+const PLAYER_SUMMARIES_BATCH_SIZE = 100;
+const MAX_TRADE_OFFER_PAGES = 10;
 
 // Reliability tuning. STEAM_HTTP_TIMEOUT_MS can override the default per-request timeout.
 const DEFAULT_TIMEOUT_MS = Number(process.env.STEAM_HTTP_TIMEOUT_MS) || 10000;
@@ -39,6 +41,13 @@ export class NotFoundError extends Error {
   }
 }
 
+export class BadRequestError extends Error {
+  constructor(message = "Steam rejected the request") {
+    super(message);
+    this.name = "BadRequestError";
+  }
+}
+
 export class UpstreamError extends Error {
   status?: number;
   constructor(status?: number, message = "Steam service error") {
@@ -69,6 +78,7 @@ function parseRetryAfter(response: Response): number | undefined {
 function errorForStatus(response: Response): Error {
   const status = response.status;
   if (status === 401 || status === 403) return new AuthError();
+  if (status === 400) return new BadRequestError();
   if (status === 404) return new NotFoundError();
   if (status === 429) return new RateLimitError(parseRetryAfter(response));
   return new UpstreamError(status);
@@ -380,6 +390,15 @@ export interface TradeOffer {
   confirmation_method?: number;
 }
 
+export interface TradeOfferDescription {
+  appid: number;
+  classid: string;
+  instanceid: string;
+  name?: string;
+  market_hash_name?: string;
+  type?: string;
+}
+
 export interface TradeOffersResponse {
   trade_offers_sent?: TradeOffer[];
   trade_offers_received?: TradeOffer[];
@@ -502,13 +521,19 @@ export class SteamClient {
     return this.fetchJson<T>(url.toString(), opts);
   }
 
+  // GetPlayerSummaries accepts at most 100 ids per call; batch sequentially.
   async getPlayerSummaries(steamIds: string[]): Promise<PlayerSummary[]> {
-    const data = await this.request<{
-      response: { players: PlayerSummary[] };
-    }>("ISteamUser", "GetPlayerSummaries", 2, {
-      steamids: steamIds.join(","),
-    });
-    return data.response.players;
+    const players: PlayerSummary[] = [];
+    for (let i = 0; i < steamIds.length; i += PLAYER_SUMMARIES_BATCH_SIZE) {
+      const batch = steamIds.slice(i, i + PLAYER_SUMMARIES_BATCH_SIZE);
+      const data = await this.request<{
+        response: { players: PlayerSummary[] };
+      }>("ISteamUser", "GetPlayerSummaries", 2, {
+        steamids: batch.join(","),
+      });
+      players.push(...data.response.players);
+    }
+    return players;
   }
 
   async getFriendList(steamId: string, includePlayerInfo = false): Promise<Friend[]> {
@@ -521,17 +546,10 @@ export class SteamClient {
     const friends = data.friendslist?.friends ?? [];
 
     if (includePlayerInfo && friends.length > 0) {
-      // GetPlayerSummaries supports up to 100 IDs at once
-      const BATCH_SIZE = 100;
-      const steamIds = friends.map((f) => f.steamid);
+      const summaries = await this.getPlayerSummaries(friends.map((f) => f.steamid));
       const playerMap = new Map<string, PlayerSummary>();
-
-      for (let i = 0; i < steamIds.length; i += BATCH_SIZE) {
-        const batch = steamIds.slice(i, i + BATCH_SIZE);
-        const summaries = await this.getPlayerSummaries(batch);
-        for (const player of summaries) {
-          playerMap.set(player.steamid, player);
-        }
+      for (const player of summaries) {
+        playerMap.set(player.steamid, player);
       }
 
       return friends.map((friend) => {
@@ -653,9 +671,12 @@ export class SteamClient {
     count = 75,
     startAssetid?: string
   ): Promise<InventoryResponse> {
-    const url = `https://steamcommunity.com/inventory/${steamId}/${appId}/${contextId}?l=english&count=${count}${
-      startAssetid ? `&start_assetid=${startAssetid}` : ""
-    }`;
+    if (startAssetid !== undefined && !/^\d+$/.test(startAssetid)) {
+      throw new Error("Invalid start_assetid");
+    }
+    const query = new URLSearchParams({ l: "english", count: String(count) });
+    if (startAssetid) query.set("start_assetid", startAssetid);
+    const url = `https://steamcommunity.com/inventory/${encodeURIComponent(steamId)}/${appId}/${contextId}?${query}`;
     try {
       return await this.fetchJson<InventoryResponse>(url);
     } catch (err) {
@@ -944,16 +965,33 @@ export class SteamClient {
     getReceivedOffers = true,
     activeOnly = true
   ): Promise<TradeOffersResponse> {
-    const data = await this.request<{
-      response: TradeOffersResponse;
-    }>("IEconService", "GetTradeOffers", 1, {
-      get_sent_offers: getSentOffers,
-      get_received_offers: getReceivedOffers,
-      active_only: activeOnly,
-      get_descriptions: true,
-      time_historical_cutoff: Math.floor(Date.now() / 1000),
-    });
-    return data.response ?? {};
+    const result: TradeOffersResponse = {};
+    let cursor: number | undefined;
+    for (let page = 0; page < MAX_TRADE_OFFER_PAGES; page++) {
+      const data = await this.request<{
+        response: TradeOffersResponse;
+      }>("IEconService", "GetTradeOffers", 1, {
+        get_sent_offers: getSentOffers,
+        get_received_offers: getReceivedOffers,
+        active_only: activeOnly,
+        get_descriptions: false,
+        time_historical_cutoff: Math.floor(Date.now() / 1000),
+        ...(cursor ? { cursor } : {}),
+      });
+      const response = data.response ?? {};
+      if (response.trade_offers_sent) {
+        result.trade_offers_sent = [...(result.trade_offers_sent ?? []), ...response.trade_offers_sent];
+      }
+      if (response.trade_offers_received) {
+        result.trade_offers_received = [
+          ...(result.trade_offers_received ?? []),
+          ...response.trade_offers_received,
+        ];
+      }
+      if (!response.next_cursor) break;
+      cursor = response.next_cursor;
+    }
+    return result;
   }
 
   async getTradeOffersSummary(): Promise<TradeOffersSummary> {
@@ -984,19 +1022,25 @@ export class SteamClient {
       response: TradeHistoryResponse;
     }>("IEconService", "GetTradeHistory", 1, {
       max_trades: maxTrades,
-      get_descriptions: true,
+      get_descriptions: false,
       include_failed: includeFailed,
       include_total: includeTotal,
     });
     return data.response ?? { trades: [], more: false };
   }
 
-  async getTradeOffer(tradeOfferId: string): Promise<TradeOffer | null> {
+  async getTradeOffer(tradeOfferId: string): Promise<{
+    offer: TradeOffer;
+    descriptions: TradeOfferDescription[];
+  } | null> {
     const data = await this.request<{
-      response: { offer: TradeOffer };
+      response: { offer?: TradeOffer; descriptions?: TradeOfferDescription[] };
     }>("IEconService", "GetTradeOffer", 1, {
       tradeofferid: tradeOfferId,
+      get_descriptions: true,
     });
-    return data.response?.offer ?? null;
+    const offer = data.response?.offer;
+    if (!offer) return null;
+    return { offer, descriptions: data.response.descriptions ?? [] };
   }
 }

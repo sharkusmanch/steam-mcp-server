@@ -13,6 +13,7 @@ import {
   offsetSchema,
   limitSchema,
   parallelMap,
+  isScanFailure,
 } from "./helpers.js";
 import {
   TimeoutError,
@@ -20,6 +21,7 @@ import {
   AuthError,
   NotFoundError,
   UpstreamError,
+  BadRequestError,
 } from "./steam-client.js";
 
 const ID_A = "76561198000000000";
@@ -139,6 +141,16 @@ describe("sanitizeErrorMessage", () => {
     expect(sanitizeErrorMessage(new UpstreamError(503))).toBe(
       "Steam API temporarily unavailable. Please try again later"
     );
+  });
+
+  it("maps BadRequestError", () => {
+    expect(sanitizeErrorMessage(new BadRequestError())).toBe(
+      "Steam rejected the request. Check the parameters (for example, the app may have no stats or achievements)."
+    );
+  });
+
+  it("does not treat BadRequestError as a scan failure", () => {
+    expect(isScanFailure(new BadRequestError())).toBe(false);
   });
 
   it("maps network errors", () => {

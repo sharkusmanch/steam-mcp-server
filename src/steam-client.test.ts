@@ -6,6 +6,7 @@ import {
   AuthError,
   NotFoundError,
   UpstreamError,
+  BadRequestError,
 } from "./steam-client.js";
 
 // Mock fetch globally
@@ -942,13 +943,13 @@ describe("SteamClient", () => {
     it("sends flag defaults and a time_historical_cutoff of now", async () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date("2024-01-01T00:00:00Z"));
-      respondWith({ response: { trade_offers_sent: [], next_cursor: 7 } });
-      expect(await client.getTradeOffers()).toEqual({ trade_offers_sent: [], next_cursor: 7 });
+      respondWith({ response: { trade_offers_sent: [] } });
+      expect(await client.getTradeOffers()).toEqual({ trade_offers_sent: [] });
       const url = expectApiCall("/IEconService/GetTradeOffers/v1/");
       expect(url.searchParams.get("get_sent_offers")).toBe("true");
       expect(url.searchParams.get("get_received_offers")).toBe("true");
       expect(url.searchParams.get("active_only")).toBe("true");
-      expect(url.searchParams.get("get_descriptions")).toBe("true");
+      expect(url.searchParams.get("get_descriptions")).toBe("false");
       expect(url.searchParams.get("time_historical_cutoff")).toBe("1704067200");
     });
 
@@ -1005,7 +1006,7 @@ describe("SteamClient", () => {
       expect(await client.getTradeHistory()).toEqual(history);
       const url = expectApiCall("/IEconService/GetTradeHistory/v1/");
       expect(url.searchParams.get("max_trades")).toBe("30");
-      expect(url.searchParams.get("get_descriptions")).toBe("true");
+      expect(url.searchParams.get("get_descriptions")).toBe("false");
       expect(url.searchParams.get("include_failed")).toBe("false");
       expect(url.searchParams.get("include_total")).toBe("true");
     });
@@ -1028,14 +1029,106 @@ describe("SteamClient", () => {
   describe("getTradeOffer", () => {
     it("returns the offer when found", async () => {
       respondWith({ response: { offer: { tradeofferid: "99" } } });
-      expect(await client.getTradeOffer("99")).toEqual({ tradeofferid: "99" });
+      expect(await client.getTradeOffer("99")).toEqual({
+        offer: { tradeofferid: "99" },
+        descriptions: [],
+      });
       const url = expectApiCall("/IEconService/GetTradeOffer/v1/");
       expect(url.searchParams.get("tradeofferid")).toBe("99");
+      expect(url.searchParams.get("get_descriptions")).toBe("true");
+    });
+
+    it("returns descriptions alongside the offer", async () => {
+      const descriptions = [{ appid: 730, classid: "1", instanceid: "0", name: "Case" }];
+      respondWith({ response: { offer: { tradeofferid: "99" }, descriptions } });
+      expect(await client.getTradeOffer("99")).toEqual({
+        offer: { tradeofferid: "99" },
+        descriptions,
+      });
     });
 
     it("returns null when no offer is present", async () => {
       respondWith({ response: {} });
       expect(await client.getTradeOffer("99")).toBeNull();
+    });
+  });
+
+  describe("task 8 client correctness", () => {
+    it("maps HTTP 400 to BadRequestError without retrying", async () => {
+      mockFetch.mockResolvedValueOnce({ ok: false, status: 400, statusText: "Bad Request" });
+      await expect(client.getPlayerSummaries([STEAMID])).rejects.toBeInstanceOf(BadRequestError);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(new BadRequestError().message).toBe("Steam rejected the request");
+      expect(new BadRequestError().name).toBe("BadRequestError");
+    });
+
+    it("batches getPlayerSummaries in chunks of 100 and concatenates", async () => {
+      const ids = Array.from({ length: 250 }, (_, i) => String(76561198000000000n + BigInt(i)));
+      mockFetch.mockImplementation(async (url: string) => {
+        const requested = new URL(url).searchParams.get("steamids")!.split(",");
+        return {
+          ok: true,
+          json: async () => ({
+            response: { players: requested.map((steamid) => ({ steamid })) },
+          }),
+        };
+      });
+      const players = await client.getPlayerSummaries(ids);
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+      const sizes = mockFetch.mock.calls.map(
+        (c) => new URL(c[0] as string).searchParams.get("steamids")!.split(",").length
+      );
+      expect(sizes).toEqual([100, 100, 50]);
+      expect(players.map((p) => p.steamid)).toEqual(ids);
+    });
+
+    it("makes no request for an empty id list", async () => {
+      expect(await client.getPlayerSummaries([])).toEqual([]);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("rejects a non-numeric start_assetid", async () => {
+      await expect(
+        client.getInventory(STEAMID, 730, 2, 50, "1&count=9999")
+      ).rejects.toThrow("Invalid start_assetid");
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("URL-encodes inventory query values", async () => {
+      respondWith({ assets: [], descriptions: [], total_inventory_count: 0, success: 1 });
+      await client.getInventory(STEAMID, 730, 2, 50, "12345");
+      const url = new URL(mockFetch.mock.calls[0][0] as string);
+      expect(url.pathname).toBe(`/inventory/${STEAMID}/730/2`);
+      expect(url.searchParams.get("l")).toBe("english");
+      expect(url.searchParams.get("count")).toBe("50");
+      expect(url.searchParams.get("start_assetid")).toBe("12345");
+    });
+
+    it("follows trade offer cursors and concatenates pages", async () => {
+      respondWith({ response: { trade_offers_sent: [{ tradeofferid: "1" }], next_cursor: 5 } });
+      respondWith({
+        response: {
+          trade_offers_sent: [{ tradeofferid: "2" }],
+          trade_offers_received: [{ tradeofferid: "3" }],
+          next_cursor: 0,
+        },
+      });
+      const result = await client.getTradeOffers();
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(new URL(mockFetch.mock.calls[0][0] as string).searchParams.has("cursor")).toBe(false);
+      expect(new URL(mockFetch.mock.calls[1][0] as string).searchParams.get("cursor")).toBe("5");
+      expect(result.trade_offers_sent?.map((o) => o.tradeofferid)).toEqual(["1", "2"]);
+      expect(result.trade_offers_received?.map((o) => o.tradeofferid)).toEqual(["3"]);
+    });
+
+    it("stops following trade offer cursors after 10 pages", async () => {
+      mockFetch.mockImplementation(async () => ({
+        ok: true,
+        json: async () => ({ response: { trade_offers_sent: [{ tradeofferid: "x" }], next_cursor: 9 } }),
+      }));
+      const result = await client.getTradeOffers();
+      expect(mockFetch).toHaveBeenCalledTimes(10);
+      expect(result.trade_offers_sent).toHaveLength(10);
     });
   });
 

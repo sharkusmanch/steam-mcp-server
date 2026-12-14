@@ -4,6 +4,7 @@ import {
   RateLimitError,
   AuthError,
   NotFoundError,
+  BadRequestError,
   UpstreamError,
 } from "./steam-client.js";
 
@@ -93,6 +94,9 @@ export function sanitizeErrorMessage(error: unknown): string {
   }
   if (error instanceof AuthError) {
     return "Authorization error: Check API key or profile privacy settings";
+  }
+  if (error instanceof BadRequestError) {
+    return "Steam rejected the request. Check the parameters (for example, the app may have no stats or achievements).";
   }
   if (error instanceof NotFoundError) {
     return "Not found: The requested resource does not exist";

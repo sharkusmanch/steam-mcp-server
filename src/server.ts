@@ -510,6 +510,7 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
           .describe("Deprecated alias for limit (kept for backward compatibility)"),
         start_assetid: z
           .string()
+          .regex(/^\d+$/)
           .optional()
           .describe("Steam-native cursor: pass next_cursor from a previous page to continue"),
       },
@@ -1170,13 +1171,9 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       const partnerNames = new Map<string, string>();
       if (include_partner_names && pageTrades.length > 0) {
         const steamIds = [...new Set(pageTrades.map((t) => t.steamid_other))];
-        // Batch in groups of 100 (API limit)
-        for (let i = 0; i < steamIds.length; i += 100) {
-          const batch = steamIds.slice(i, i + 100);
-          const summaries = await steam.getPlayerSummaries(batch);
-          for (const player of summaries) {
-            partnerNames.set(player.steamid, player.personaname);
-          }
+        const summaries = await steam.getPlayerSummaries(steamIds);
+        for (const player of summaries) {
+          partnerNames.set(player.steamid, player.personaname);
         }
       }
 
@@ -1213,14 +1210,15 @@ export function createServer(steam: SteamClient, options: ServerOptions): McpSer
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     withErrorHandling(async ({ trade_offer_id }) => {
-      const offer = await steam.getTradeOffer(trade_offer_id);
+      const result = await steam.getTradeOffer(trade_offer_id);
 
-      if (!offer) {
+      if (!result) {
         return {
           content: [{ type: "text", text: "Trade offer not found" }],
         };
       }
 
+      const { offer } = result;
       return jsonResult({
         offer_id: offer.tradeofferid,
         partner_account_id: offer.accountid_other,
