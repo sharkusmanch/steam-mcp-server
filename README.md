@@ -213,10 +213,10 @@ When `STEAM_ID` is set, you can call tools like `get_owned_games` without passin
 | `get_trade_offers_summary` | Get counts of pending trade offers |
 | `get_trade_history` | Get completed trade history |
 | `get_trade_offer` | Get one trade offer by ID |
-| `get_trade_status` | Get the status of a completed trade, with item names |
+| `get_trade_status` | Get the status of a completed trade, with item names (requires API key with trade permissions) |
 | `get_trade_hold_durations` | Get the trade hold (escrow) days that would apply with another user |
-| `get_asset_class_info` | Look up item details for up to 20 asset class IDs of a game |
-| `get_market_price` | Get lowest/median Community Market price and 24h volume (heavily rate limited by Steam) |
+| `get_asset_class_info` | Look up item details for up to 20 asset class IDs of a game (`language`) |
+| `get_market_price` | Get lowest/median Community Market price and 24h volume (`currency`, default 1 = USD, 1-47; heavily rate limited by Steam) |
 | `get_cs2_server_status` | Get the CS2 game server and matchmaking status |
 
 ## Finding Your Steam ID

@@ -24,8 +24,8 @@ implemented" results as a snapshot.
 ### IPlayerService
 | Method | Tool | Notes |
 |--------|------|-------|
-| GetOwnedGames | `get_owned_games`, `get_perfect_games`, `get_achievement_summary` | Paged (100 by default); `app_ids` ownership check |
-| GetRecentlyPlayedGames | `get_recently_played`, `get_perfect_games`, `get_achievement_summary` | Last 2 weeks |
+| GetOwnedGames | `get_owned_games`, `get_perfect_games` | Paged (100 by default); `app_ids` ownership check |
+| GetRecentlyPlayedGames | `get_recently_played`, `get_achievement_summary` | Last 2 weeks |
 | GetSteamLevel | `get_steam_level` | Account level |
 | GetBadges | `get_badges` | Badges, XP, level progression |
 | GetCommunityBadgeProgress | `get_badge_progress` | Trading card progress |
@@ -117,7 +117,7 @@ change.
 | `store.steampowered.com/api/appdetails` | `get_game_details` | `detail_level` `summary` (default) or `full` raw payload; `country_code`, `language` |
 | `store.steampowered.com/api/featuredcategories` | `get_featured_store_items` | Specials, top sellers, new releases, coming soon. Always English (no language parameter) |
 | `steamcommunity.com/inventory/{steamid}/{appid}/{contextid}` | `get_inventory` | Public inventory for any game |
-| `steamcommunity.com/market/priceoverview` | `get_market_price` | Lowest/median price and 24h volume. Heavily rate limited: HTTP 429 was seen in testing |
+| `steamcommunity.com/market/priceoverview` | `get_market_price` | Lowest/median price and 24h volume (`currency`, default 1 = USD, 1-47). Heavily rate limited: HTTP 429 was seen in testing |
 
 ---
 
